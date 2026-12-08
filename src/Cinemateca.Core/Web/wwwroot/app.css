@@ -139,6 +139,12 @@ svg { fill: currentColor; }
 .round-btn.big { width: 76px; height: 76px; border-radius: 38px; }
 .round-btn svg { width: 34px; height: 34px; }
 .round-btn:hover { background: rgba(255,255,255,.2); }
+.round-btn, .bar, #osd-back, #osd-fs { transition: transform .12s, background .12s, box-shadow .12s; -webkit-transition: -webkit-transform .12s, background .12s, box-shadow .12s; }
+.round-btn.pfocus { background: #fff; color: #000; transform: scale(1.15); -webkit-transform: scale(1.15); }
+#osd-back.pfocus, #osd-fs.pfocus { background: #fff; color: #000; box-shadow: 0 0 0 3px #fff; }
+.bar.pfocus:before, .bar.pfocus .fill { height: 8px; top: 5px; border-radius: 4px; }
+.bar.pfocus .fill:after { content: ""; position: absolute; right: -9px; top: -5px; width: 18px; height: 18px; border-radius: 9px; background: #fff; }
+.osd.paused .osd-title:after { content: "  ·  Pausado"; font-weight: 400; color: rgba(255,255,255,.7); }
 .osd-bottom { padding: 0 28px 24px; }
 .bar { height: 18px; position: relative; cursor: pointer; }
 .bar:before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.3); }

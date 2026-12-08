@@ -461,6 +461,8 @@
     clearTimeout(stallTimer);
     stallTimer = setTimeout(function () { if (!failed && video.readyState === 0) fail(); }, 20000);
     saveTimer = setInterval(savePos, 5000);
+    lastPaused = null;
+    setPFocus('osd-play');
     showOsd();
   }
 
@@ -493,24 +495,58 @@
     exitFullscreen();
   }
 
+  function osdVisible() { return (' ' + $('osd').className + ' ').indexOf(' hidden ') < 0; }
+  function hideOsd() { clearTimeout(osdTimer); cls($('osd'), 'hidden', true); }
+  // o menu some sozinho após 5 s sem interação (inclusive pausado), deixando só o vídeo
   function showOsd(stay) {
     cls($('osd'), 'hidden', false);
     updateOsd();
     clearTimeout(osdTimer);
-    if (!stay) osdTimer = setTimeout(function () { if (!video.paused) cls($('osd'), 'hidden', true); }, 3500);
+    if (!stay) osdTimer = setTimeout(hideOsd, 5000);
   }
+  // navegação pelo controle remoto entre os botões do menu do player
+  var PROWS = [['osd-back'], ['osd-rw', 'osd-play', 'osd-ff'], ['bar', 'osd-fs']], pfocus = 'osd-play';
+  function pos(id) { for (var r = 0; r < PROWS.length; r++) for (var c = 0; c < PROWS[r].length; c++) if (PROWS[r][c] === id) return [r, c]; return [1, 1]; }
+  function setPFocus(id) {
+    var old = $(pfocus); if (old) cls(old, 'pfocus', false);
+    pfocus = id;
+    if (keyboard) cls($(id), 'pfocus', true);
+  }
+  function movePFocus(k) {
+    var p = pos(pfocus), r = p[0], c = p[1];
+    if (k === 38) r = Math.max(0, r - 1); else if (k === 40) r = Math.min(PROWS.length - 1, r + 1);
+    else if (k === 37) c = c - 1; else if (k === 39) c = c + 1;
+    if (k === 37 || k === 39) { if (c < 0 || c >= PROWS[r].length) return; }
+    else if (r !== p[0]) c = r === 1 ? 1 : 0; // subindo/descendo: cai no play ou no primeiro item da linha
+    setPFocus(PROWS[r][c]);
+  }
+  function activatePFocus() {
+    if (pfocus === 'osd-back') back();
+    else if (pfocus === 'osd-rw') seek(-10);
+    else if (pfocus === 'osd-ff') seek(10);
+    else if (pfocus === 'osd-fs') { if (document.fullscreenElement || document.webkitFullscreenElement) exitFullscreen(); else enterFullscreen(); showOsd(); }
+    else togglePlay();
+  }
+  var lastPaused = null;
   function updateOsd() {
     if (!playing) return;
     var d = video.duration || playing.duration || 0;
     $('osd-time').innerHTML = time(video.currentTime);
     $('osd-dur').innerHTML = d ? time(d) : '';
     $('osd-fill').style.width = d ? (Math.min(1, video.currentTime / d) * 100) + '%' : '0';
-    cls($('ico-play'), 'hidden', !video.paused);
-    cls($('ico-pause'), 'hidden', video.paused);
+    // SVG não tem className de texto em navegadores antigos de TV: troca o desenho do ícone direto
+    var paused = video.paused;
+    if (paused !== lastPaused) {
+      lastPaused = paused;
+      $('ico-pp').setAttribute('d', paused ? 'M8 5.1v13.8c0 .8.9 1.3 1.6.9l11-6.9a1 1 0 0 0 0-1.8l-11-6.9C8.9 3.8 8 4.3 8 5.1z' : 'M6 4h4v16H6zM14 4h4v16h-4z');
+      $('osd-play').setAttribute('title', paused ? 'Reproduzir' : 'Pausar');
+      cls($('osd'), 'paused', paused);
+    }
   }
   function togglePlay() {
     if (video.paused) { var p = video.play(); if (p && p.catch) p.catch(function () { }); } else video.pause();
-    showOsd(video.paused);
+    updateOsd();
+    showOsd();
   }
   function seek(delta) {
     var d = video.duration || 1e9;
@@ -521,12 +557,22 @@
     e.preventDefault();
     if (has(BACK, k) || has(STOP, k)) { back(); return; }
     if (failed) return;
-    if (k === 13 || has(PLAYPAUSE, k)) togglePlay();
+    if (has(PLAYPAUSE, k)) togglePlay();
     else if (has(PLAY, k)) { video.play(); showOsd(); }
-    else if (has(PAUSE, k)) { video.pause(); showOsd(true); }
-    else if (k === 39 || has(FF, k)) seek(10);
-    else if (k === 37 || has(RW, k)) seek(-10);
-    else if (k === 38 || k === 40) showOsd();
+    else if (has(PAUSE, k)) { video.pause(); showOsd(); }
+    else if (has(FF, k)) seek(10);
+    else if (has(RW, k)) seek(-10);
+    else if (!osdVisible()) {
+      // menu escondido: setas laterais avançam/voltam direto; qualquer outra tecla só mostra o menu
+      if (k === 39) { setPFocus('bar'); seek(10); }
+      else if (k === 37) { setPFocus('bar'); seek(-10); }
+      else if (k === 13) { setPFocus('osd-play'); togglePlay(); }
+      else { setPFocus('osd-play'); showOsd(); }
+    }
+    else if (pfocus === 'bar' && (k === 37 || k === 39)) seek(k === 39 ? 10 : -10);
+    else if (k >= 37 && k <= 40) { movePFocus(k); showOsd(); }
+    else if (k === 13) activatePFocus();
+    else showOsd();
   }
 
   // toque / mouse no player
@@ -544,7 +590,7 @@
   $('player').onclick = function (e) {
     if (failed) { back(); return; }
     var hidden = (' ' + $('osd').className + ' ').indexOf(' hidden ') >= 0;
-    if (hidden) showOsd(); else if (e.target === $('video') || e.target === $('osd')) cls($('osd'), 'hidden', true);
+    if (hidden) showOsd(); else if (e.target === $('video') || e.target === $('osd')) hideOsd();
   };
   $('player').onmousemove = function () { if (!keyboard) showOsd(); };
 
