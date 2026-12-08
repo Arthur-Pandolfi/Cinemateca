@@ -59,9 +59,11 @@ public class Movie
     public bool MetaCollectionIsAlbum { get; set; }
     public int? MetaSequence { get; set; }
     public string? Genre { get; set; }
+    /// <summary>Avaliação de 0 (sem nota) a 5 estrelas; sincronizada com a "Classificação" do Windows (System.Rating).</summary>
+    public int Rating { get; set; }
     /// <summary>Versão da leitura de metadados aplicada (para reler arquivos antigos após atualizações).</summary>
     public int MetaVersion { get; set; }
-    public const int CurrentMetaVersion = 4;
+    public const int CurrentMetaVersion = 5;
 
     [JsonIgnore] public string? DisplayImage => FirstExisting(PosterPath, ThumbnailPath);
     [JsonIgnore] public string? WideImage => FirstExisting(BackdropPath, ThumbnailPath, PosterPath);

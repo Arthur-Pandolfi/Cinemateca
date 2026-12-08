@@ -177,6 +177,7 @@ public class LibraryService
         movie.MetaCollectionIsAlbum = md.CollectionFromAlbum;
         movie.MetaSequence = md.Sequence;
         movie.Genre = md.Genre ?? movie.Genre;
+        if (md.Rating != null) movie.Rating = md.Rating.Value;
         movie.MetaVersion = Movie.CurrentMetaVersion;
         // id do IMDb (ex.: "tt0241527" nos comentários): converte para o id do TMDB
         if (md.TmdbId == null && md.ImdbId != null && movie.TmdbId == null && Tmdb is { } tm)
@@ -759,6 +760,19 @@ public class LibraryService
             Data.Collections.Remove(c);
         }
         Commit();
+    }
+
+    /// <summary>Define a avaliação (0 = sem nota) e grava no arquivo, para o Explorer mostrar a mesma classificação.</summary>
+    public async Task<string?> SetRating(Movie m, int stars)
+    {
+        stars = Math.Clamp(stars, 0, 5);
+        lock (Sync) m.Rating = stars;
+        Commit(false);
+        var err = await Task.Run(() => ShellProperties.WriteRating(m.FilePath, stars));
+        if (err != null) { AppPaths.Log($"Avaliação não gravada em {m.FilePath}: {err}"); return err; }
+        // o arquivo mudou só por causa da avaliação: atualiza tamanho/data para não reanalisar
+        try { var fi = new FileInfo(m.FilePath); lock (Sync) { m.FileSize = fi.Length; m.FileModifiedUtc = fi.LastWriteTimeUtc; } Save(); } catch { }
+        return null;
     }
 
     public void SetMoviePoster(Movie m, string imageFile)

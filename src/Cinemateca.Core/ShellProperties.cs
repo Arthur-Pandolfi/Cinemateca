@@ -37,6 +37,34 @@ public static class ShellProperties
         return result;
     }
 
+    /// <summary>System.Rating (0–99) → estrelas, como o Explorer: 1, 25, 50, 75, 99.</summary>
+    public static int RatingToStars(uint v) => v == 0 ? 0 : v < 13 ? 1 : v < 38 ? 2 : v < 63 ? 3 : v < 88 ? 4 : 5;
+    public static uint StarsToRating(int stars) => stars switch { <= 0 => 0, 1 => 1, 2 => 25, 3 => 50, 4 => 75, _ => 99 };
+
+    /// <summary>Grava a avaliação no arquivo (Propriedades → Detalhes → Classificação). Devolve o erro, ou null se deu certo.</summary>
+    public static string? WriteRating(string path, int stars)
+    {
+        if (!OperatingSystem.IsWindows()) return "Só no Windows";
+        try
+        {
+            var iid = typeof(IPropertyStore).GUID;
+            int hr = SHGetPropertyStoreFromParsingName(path, IntPtr.Zero, 2 /*GPS_READWRITE*/, ref iid, out var store);
+            if (hr != 0 || store == null) return $"o Windows não permite gravar neste arquivo (0x{hr:X8})";
+            try
+            {
+                if (PSGetPropertyKeyFromName("System.Rating", out var key) != 0) return "propriedade indisponível";
+                var pv = new PROPVARIANT();
+                if (stars > 0) { pv.vt = 19; /*VT_UI4*/ pv.p1 = (IntPtr)StarsToRating(stars); }
+                hr = store.SetValue(ref key, ref pv);
+                if (hr != 0) return $"formato não aceita classificação (0x{hr:X8})";
+                hr = store.Commit();
+                return hr != 0 ? $"falha ao salvar (0x{hr:X8})" : null;
+            }
+            finally { Marshal.ReleaseComObject(store); }
+        }
+        catch (Exception ex) { return ex.Message; }
+    }
+
     static string? ToText(ref PROPVARIANT pv)
     {
         var sb = new System.Text.StringBuilder(1024);

@@ -22,6 +22,8 @@ public class FileMetadata
     public int? TmdbId, TmdbCollectionId;
     public string? ImdbId;
     public string? TmdbCollectionName;
+    /// <summary>Estrelas (1–5) da "Classificação" do Windows; null quando não há.</summary>
+    public int? Rating;
 }
 
 public static class MetadataReader
@@ -138,7 +140,7 @@ public static class MetadataReader
     {
         var props = ShellProperties.Read(path, "System.Title", "System.Media.Year", "System.Music.AlbumTitle", "System.Music.Genre",
             "System.Comment", "System.Keywords", "System.Music.TrackNumber", "System.Media.SubTitle", "System.Media.SeriesName",
-            "System.Media.EpisodeNumber", "System.ItemNameDisplay", "System.ItemFolderNameDisplay");
+            "System.Media.EpisodeNumber", "System.Rating", "System.ItemNameDisplay", "System.ItemFolderNameDisplay");
         string? P(string k) => props.TryGetValue(k, out var v) ? v : null;
 
         md.Title ??= FirstNonEmpty(P("System.Title"));
@@ -148,6 +150,7 @@ public static class MetadataReader
         AddCandidate(md, P("System.Media.SeriesName"));
         if (md.Sequence == null && int.TryParse(P("System.Music.TrackNumber"), out var t) && t > 0 && t < 1000) md.Sequence = t;
         if (md.Sequence == null && int.TryParse(P("System.Media.EpisodeNumber"), out var e) && e > 0 && e < 1000) md.Sequence = e;
+        if (uint.TryParse(P("System.Rating"), out var r) && r > 0) md.Rating = ShellProperties.RatingToStars(r);
         var comment = FirstNonEmpty(P("System.Comment"));
         md.Description ??= comment != null && !TmdbRx.IsMatch(comment) && comment.Length > 40 ? comment : null;
 

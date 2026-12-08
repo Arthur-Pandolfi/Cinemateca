@@ -14,6 +14,23 @@ public partial class MovieDetailsView : UserControl, IRefreshable
         InitializeComponent();
         _m = m;
         ScrollHelper.Attach(Scroller);
+        for (int i = 1; i <= 5; i++)
+        {
+            int n = i;
+            var star = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Star24, FontSize = 24, Margin = new Thickness(0, 0, 2, 0),
+                Cursor = System.Windows.Input.Cursors.Hand, ToolTip = n == 1 ? "1 estrela" : $"{n} estrelas" };
+            star.MouseEnter += (_, _) => PaintStars(n);
+            star.MouseLeftButtonUp += async (_, _) =>
+            {
+                var cur = (App.Library.FindById(_m.Id) ?? _m).Rating;
+                int value = cur == n ? 0 : n; // clicar na mesma estrela tira a nota
+                PaintStars(value);
+                RatingNote.Text = "";
+                var err = await App.Library.SetRating(App.Library.FindById(_m.Id) ?? _m, value);
+                RatingNote.Text = err == null ? "" : "Salva só no app: " + err;
+            };
+            Stars.Children.Add(star);
+        }
         Refresh();
     }
 
@@ -27,6 +44,7 @@ public partial class MovieDetailsView : UserControl, IRefreshable
         var info = m.InfoLine;
         if (!string.IsNullOrEmpty(m.AudioCodec)) info += $"  •  Áudio {m.AudioCodec}";
         InfoText.Text = info;
+        PaintStars(m.Rating);
         Poster.ImageSource = ImageConverter.Load(m.DisplayImage, 500);
         Backdrop.Source = ImageConverter.Load(m.WideImage, 800);
         SynopsisText.Text = string.IsNullOrWhiteSpace(m.Synopsis) ? "Sem sinopse disponível." : m.Synopsis;
@@ -63,6 +81,18 @@ public partial class MovieDetailsView : UserControl, IRefreshable
         }
         else MoreSection.Visibility = Visibility.Collapsed;
     }
+
+    void PaintStars(int n)
+    {
+        for (int i = 0; i < Stars.Children.Count; i++)
+        {
+            var s = (Wpf.Ui.Controls.SymbolIcon)Stars.Children[i];
+            s.Filled = i < n;
+            s.Foreground = i < n ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xC1, 0x07)) : (System.Windows.Media.Brush)FindResource("FaintText");
+        }
+    }
+
+    void Stars_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e) => PaintStars((App.Library.FindById(_m.Id) ?? _m).Rating);
 
     void Play_Click(object sender, RoutedEventArgs e) => App.PlayMovie(_m, _m.CanResume ? _m.PositionSeconds : 0);
     void Restart_Click(object sender, RoutedEventArgs e) => App.PlayMovie(_m, 0);
