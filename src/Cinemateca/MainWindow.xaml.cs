@@ -21,6 +21,13 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     public MainWindow()
     {
         InitializeComponent();
+        // 1360x860 não cabe em telas menores (ou com zoom do Windows): a barra de título e os botões
+        // de minimizar/maximizar/fechar ficavam fora da tela ou atrás da barra de tarefas
+        var wa = SystemParameters.WorkArea;
+        Width = Math.Min(Width, Math.Round(wa.Width * 0.9));
+        Height = Math.Min(Height, Math.Round(wa.Height * 0.9));
+        MinWidth = Math.Min(MinWidth, wa.Width);
+        MinHeight = Math.Min(MinHeight, wa.Height);
         _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         _refreshTimer.Tick += (_, _) => { _refreshTimer.Stop(); RefreshAll(); };
         _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -40,7 +47,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { SearchBox.Focus(); e.Handled = true; }
             if (e.SystemKey == Key.Left && Keyboard.Modifiers == ModifierKeys.Alt) { GoBack(); e.Handled = true; }
         };
-        Loaded += (_, _) => { NavHome.IsChecked = true; UpdateUnknownCount(); };
+        Loaded += (_, _) => { NavHome.IsChecked = true; UpdateUnknownCount(); FitToWorkArea(); };
     }
 
     // ---------- navegação ----------
@@ -131,7 +138,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             PlayerHost.Content = null;
             PlayerHost.Visibility = Visibility.Collapsed;
-            MinWidth = 900; MinHeight = 600;
+            var wa2 = WorkArea();
+            MinWidth = Math.Min(900, wa2.Width); MinHeight = Math.Min(600, wa2.Height);
+            FitToWorkArea();
             (Host.Content as IRefreshable)?.Refresh();
         };
         MinWidth = 320; MinHeight = 200;
@@ -146,9 +155,39 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     public void SetPlayerChrome(bool titleBar)
     {
         AppTitleBar.Visibility = titleBar ? Visibility.Visible : Visibility.Collapsed;
+        if (titleBar) Dispatcher.BeginInvoke(FitToWorkArea, DispatcherPriority.Background);
         Grid.SetRow(PlayerHost, titleBar ? 1 : 0);
         Grid.SetRowSpan(PlayerHost, titleBar ? 1 : 2);
     }
+
+    /// <summary>Área útil (sem a barra de tarefas) do monitor onde a janela está.</summary>
+    public Rect WorkArea()
+    {
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        var mon = hwnd == IntPtr.Zero ? IntPtr.Zero : MonitorFromWindow(hwnd, 2);
+        var mi = new MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<MONITORINFO>() };
+        if (mon == IntPtr.Zero || !GetMonitorInfo(mon, ref mi)) return SystemParameters.WorkArea;
+        var t = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformFromDevice ?? System.Windows.Media.Matrix.Identity;
+        return new Rect(t.Transform(new Point(mi.rcWork.Left, mi.rcWork.Top)), t.Transform(new Point(mi.rcWork.Right, mi.rcWork.Bottom)));
+    }
+
+    /// <summary>Se a janela (fora de maximizada/tela cheia) passou do tamanho da tela, encolhe e traz para dentro dela.</summary>
+    public void FitToWorkArea()
+    {
+        if (WindowState != WindowState.Normal || AppTitleBar.Visibility != Visibility.Visible) return;
+        var wa = WorkArea();
+        if (Width > wa.Width) Width = wa.Width;
+        if (Height > wa.Height) Height = wa.Height;
+        if (Left < wa.Left) Left = wa.Left;
+        if (Top < wa.Top) Top = wa.Top;
+        if (Left + Width > wa.Right) Left = Math.Max(wa.Left, wa.Right - Width);
+        if (Top + Height > wa.Bottom) Top = Math.Max(wa.Top, wa.Bottom - Height);
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public int dwFlags; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd, int flags);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr mon, ref MONITORINFO mi);
 
     // ---------- busca ----------
 
