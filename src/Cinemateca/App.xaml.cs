@@ -62,6 +62,12 @@ public partial class App : Application
         // inicializa o LibVLC em segundo plano e varre as pastas
         Task.Run(() => { try { _ = Vlc.Lib; } catch (Exception ex) { AppPaths.Log("LibVLC: " + ex); } });
         Library.StartWatching();
+        // servidor web para assistir na TV (mesma rede)
+        Dispatcher.BeginInvoke(async () =>
+        {
+            await TvServer.ApplySettingsAsync();
+            if (win.IsVisible) await TvServer.FirstRunFirewallNoticeAsync();
+        }, DispatcherPriority.ApplicationIdle);
         _ = Task.Run(async () =>
         {
             await Library.ScanAsync();
@@ -92,6 +98,7 @@ public partial class App : Application
         Exiting = true;
         Shell?.ClosePlayer();
         Library.StopWatching();
+        try { TvServer.StopAsync().Wait(3000); } catch { }
         Library.Save();
         Tray?.Dispose();
         Current.Shutdown();

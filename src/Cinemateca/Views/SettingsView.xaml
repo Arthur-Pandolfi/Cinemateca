@@ -35,6 +35,7 @@
                 <RadioButton Style="{StaticResource SettingsTab}" GroupName="settab" Tag="SecDownloads" Content="Downloads" Checked="Tab_Checked" />
                 <RadioButton Style="{StaticResource SettingsTab}" GroupName="settab" Tag="SecTmdb" Content="Identificação" Checked="Tab_Checked" />
                 <RadioButton Style="{StaticResource SettingsTab}" GroupName="settab" Tag="SecAi" Content="IA" Checked="Tab_Checked" />
+                <RadioButton Style="{StaticResource SettingsTab}" GroupName="settab" Tag="SecTv" Content="TV" Checked="Tab_Checked" />
                 <RadioButton Style="{StaticResource SettingsTab}" GroupName="settab" Tag="SecGeneral" Content="Geral" Checked="Tab_Checked" />
             </WrapPanel>
 
@@ -152,6 +153,32 @@
                             <ui:HyperlinkButton Content="Pegar chave do OpenCode Zen" NavigateUri="https://opencode.ai/zen" Margin="8,0,0,0" />
                         </StackPanel>
                         <TextBlock x:Name="AiStatus" Margin="0,8,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </ui:Card>
+            </StackPanel>
+
+            <StackPanel x:Name="SecTv" Visibility="Collapsed">
+            <TextBlock Text="Assistir na TV" Style="{StaticResource SectionTitle}" />
+                <ui:Card Padding="18">
+                    <StackPanel>
+                        <TextBlock Foreground="{StaticResource SubtleText}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                   Text="Abra o endereço abaixo no navegador da TV (na mesma rede Wi-Fi) para navegar pela biblioteca com o controle remoto e assistir aos filmes. O servidor liga e desliga junto com o app e só lê os arquivos." />
+                        <CheckBox x:Name="WebCheck" Content="Ativar o servidor para a TV" Checked="Web_Changed" Unchecked="Web_Changed" />
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <TextBlock Text="Porta" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <ui:TextBox x:Name="PortBox" Width="110" />
+                            <ui:Button Content="Aplicar" Margin="8,0,0,0" Click="Port_Click" />
+                            <ui:Button Icon="{ui:SymbolIcon Shield24}" Content="Liberar no firewall (rede privada)" Margin="8,0,0,0" Click="Firewall_Click" />
+                        </StackPanel>
+                        <DockPanel Margin="0,16,0,0">
+                            <Border DockPanel.Dock="Left" Background="White" CornerRadius="8" Padding="6" Margin="0,0,18,0" x:Name="QrBorder">
+                                <Image x:Name="QrImage" Width="150" Height="150" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="WebUrl" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock x:Name="WebStatus" Foreground="{StaticResource FaintText}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                            </StackPanel>
+                        </DockPanel>
                     </StackPanel>
                 </ui:Card>
             </StackPanel>

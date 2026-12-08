@@ -14,6 +14,8 @@ public partial class SettingsView : UserControl, IRefreshable
         InitializeComponent();
         ScrollHelper.Attach(Scroller);
         Refresh();
+        TvServer.StateChanged += OnTvState;
+        Unloaded += (_, _) => TvServer.StateChanged -= OnTvState;
     }
 
     public void Refresh()
@@ -38,6 +40,9 @@ public partial class SettingsView : UserControl, IRefreshable
         if (string.IsNullOrEmpty(AiModelBox.Text)) AiModelBox.Text = s.AiModel ?? "";
         bool hasKey = !string.IsNullOrWhiteSpace(s.TmdbApiKey);
         IdentifyAllButton.IsEnabled = ReidentifyAllButton.IsEnabled = hasKey;
+        WebCheck.IsChecked = s.WebServerEnabled;
+        PortBox.Text = s.WebServerPort.ToString();
+        UpdateTv();
         _loading = false;
     }
 
@@ -201,7 +206,7 @@ public partial class SettingsView : UserControl, IRefreshable
     void Tab_Checked(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: string name }) return;
-        foreach (var sec in new FrameworkElement?[] { SecLibrary, SecDownloads, SecTmdb, SecAi, SecGeneral })
+        foreach (var sec in new FrameworkElement?[] { SecLibrary, SecDownloads, SecTmdb, SecAi, SecTv, SecGeneral })
             if (sec != null) sec.Visibility = sec.Name == name ? Visibility.Visible : Visibility.Collapsed;
         Scroller?.ScrollToTop();
     }
@@ -220,5 +225,51 @@ public partial class SettingsView : UserControl, IRefreshable
             _ = Task.Run(async () => { await App.Library.RefreshArtworkAsync(); Dispatcher.Invoke(UpdateCacheInfo); });
         }
         finally { ClearCacheButton.IsEnabled = true; }
+    }
+
+    void OnTvState() => Dispatcher.BeginInvoke(UpdateTv);
+
+    void UpdateTv()
+    {
+        var srv = TvServer.Server;
+        var url = TvServer.Url;
+        WebUrl.Text = url ?? (App.Library.Settings.WebServerEnabled ? "Servidor parado" : "Servidor desativado");
+        WebStatus.Text = srv?.LastError != null ? "Erro: " + srv.LastError
+            : url != null ? "Digite este endereço no navegador da TV ou aponte a câmera do celular para o QR code."
+            : srv is { IsRunning: true } ? "Não encontrei o IP da rede local. Confira se o PC está conectado ao Wi-Fi/cabo." : "";
+        QrImage.Source = url != null ? TvServer.QrCode(url) : null;
+        QrBorder.Visibility = url != null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    async void Web_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        App.Library.Settings.WebServerEnabled = WebCheck.IsChecked == true;
+        App.Library.SaveSettings();
+        await TvServer.ApplySettingsAsync();
+        await TvServer.FirstRunFirewallNoticeAsync();
+    }
+
+    async void Port_Click(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(PortBox.Text.Trim(), out var port) || port < 1024 || port > 65535)
+        {
+            Dialogs.Info("Porta inválida", "Use um número entre 1024 e 65535 (padrão: 8080).");
+            PortBox.Text = App.Library.Settings.WebServerPort.ToString();
+            return;
+        }
+        bool changed = port != App.Library.Settings.WebServerPort;
+        App.Library.Settings.WebServerPort = port;
+        App.Library.SaveSettings();
+        await TvServer.ApplySettingsAsync();
+        if (changed && App.Library.Settings.WebFirewallNoticeShown
+            && await Dialogs.Confirm("Firewall", $"A porta mudou para {port}. Atualizar a regra do firewall (somente rede privada)?", "Atualizar"))
+            TvServer.AddFirewallRule(port);
+    }
+
+    void Firewall_Click(object sender, RoutedEventArgs e)
+    {
+        if (TvServer.AddFirewallRule(App.Library.Settings.WebServerPort)) Dialogs.Info("Firewall", "Regra criada: a porta está liberada só para redes privadas.");
+        else Dialogs.Info("Firewall", "A regra não foi criada (a permissão de administrador foi negada?).");
     }
 }
