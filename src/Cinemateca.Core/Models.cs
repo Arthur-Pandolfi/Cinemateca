@@ -147,6 +147,10 @@ public class AppSettings
     public string? AiBaseUrl { get; set; }
     public string? AiApiKey { get; set; }
     public string? AiModel { get; set; }
+    /// <summary>Servidor web local para assistir na TV pelo navegador (mesma rede).</summary>
+    public bool WebServerEnabled { get; set; } = true;
+    public int WebServerPort { get; set; } = 8080;
+    public bool WebFirewallNoticeShown { get; set; }
 }
 
 public static class Format
