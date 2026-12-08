@@ -1,8 +1,10 @@
 namespace Cinemateca.Core;
 
 /// <summary>
-/// Acesso somente leitura aos arquivos de vídeo da biblioteca. O app NUNCA grava, move, renomeia ou apaga
-/// esses arquivos; abre sempre com FileShare.ReadWrite | FileShare.Delete para não atrapalhar outros
+/// Acesso somente leitura aos arquivos de vídeo da biblioteca. O app não move, renomeia nem apaga esses
+/// arquivos. Só há duas gravações permitidas: a avaliação em estrelas (ShellProperties.WriteRating, para o
+/// Explorer mostrar a mesma "Classificação") e a capa embutida (CoverEmbedder, ffmpeg sem recodificar).
+/// Fora isso, abre sempre com FileShare.ReadWrite | FileShare.Delete para não atrapalhar outros
 /// programas (ffmpeg, Explorer, cópias), que podem regravar/substituir o arquivo enquanto ele é lido.
 /// </summary>
 public static class SharedFile

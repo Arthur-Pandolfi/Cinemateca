@@ -69,7 +69,7 @@
                 <ui:Card Padding="18">
                     <StackPanel>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource FaintText}" Margin="0,0,0,10"
-                                   Text="O app lê os metadados de cada MP4 (título, ano, álbum/coleção, série, número da faixa/episódio e gênero) e separa os filmes em coleções automaticamente. Os arquivos de vídeo nunca são alterados, movidos ou renomeados: tudo o que o app descobre fica no banco de dados dele." />
+                                   Text="O app lê os metadados de cada MP4 (título, ano, álbum/coleção, série, número da faixa/episódio e gênero) e separa os filmes em coleções automaticamente. Os arquivos de vídeo nunca são movidos, renomeados ou apagados, e o que o app descobre fica no banco de dados dele. Só duas coisas são gravadas no arquivo: a avaliação em estrelas (a mesma Classificação do Explorer) e a capa do filme (sem recodificar o vídeo)." />
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,0">
                             <ui:Button Icon="{ui:SymbolIcon ArrowSync24}" Content="Reler metadados de todos" Click="Reread_Click" />
                         </StackPanel>
