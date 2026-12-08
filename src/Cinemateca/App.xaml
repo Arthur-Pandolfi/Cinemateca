@@ -185,27 +185,39 @@
 
             <!-- Coleção -->
             <DataTemplate x:Key="CollectionCard">
-                <Button Style="{StaticResource CardButton}" Click="CollectionCard_Click" Margin="0,0,20,18" Width="176">
+                <Button Style="{StaticResource CardButton}" Click="CollectionCard_Click" Margin="0,0,16,18" Width="168">
                     <StackPanel>
-                        <Grid Width="176" Height="262">
-                            <Border CornerRadius="8" Width="150" Height="240" Background="#33FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,0,0,0" />
-                            <Border CornerRadius="8" Width="160" Height="246" Background="#55FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,5,0,0" />
+                        <Grid Width="168" Height="264">
+                            <!-- camadas de "pilha" atrás da capa -->
+                            <Border CornerRadius="8,8,0,0" Width="136" Height="20" Background="#1FFFFFFF" HorizontalAlignment="Center" VerticalAlignment="Top" />
+                            <Border CornerRadius="8,8,0,0" Width="152" Height="20" Background="#38FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,6,0,0" />
                             <Border CornerRadius="8" Width="168" Height="252" Background="{StaticResource PlaceholderBrush}" VerticalAlignment="Bottom" ClipToBounds="True">
                                 <Grid>
-                                    <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontSize="18" FontWeight="Bold" Margin="14" VerticalAlignment="Bottom" />
+                                    <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontSize="18" FontWeight="Bold" Margin="14,14,14,44" VerticalAlignment="Bottom" Foreground="White" />
                                     <Border CornerRadius="8">
                                         <Border.Background>
                                             <ImageBrush Stretch="UniformToFill" ImageSource="{Binding DisplayImage, Converter={StaticResource Img}}" />
                                         </Border.Background>
                                     </Border>
-                                    <Border Background="#D9000000" CornerRadius="4" Padding="7,3" Margin="8" HorizontalAlignment="Left" VerticalAlignment="Top">
-                                        <TextBlock Text="{Binding CountText}" FontSize="11" FontWeight="SemiBold" Foreground="White" />
+                                    <Border VerticalAlignment="Bottom" Height="64" CornerRadius="0,0,8,8">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#00000000" Offset="0" />
+                                                <GradientStop Color="#B3000000" Offset="1" />
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                    </Border>
+                                    <Border Background="#CC000000" CornerRadius="4" Padding="6,3" Margin="8" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ui:SymbolIcon Symbol="Stack24" FontSize="12" Foreground="White" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                            <TextBlock Text="{Binding CountText}" FontSize="11" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" />
+                                        </StackPanel>
                                     </Border>
                                 </Grid>
                             </Border>
                         </Grid>
-                        <TextBlock Text="{Binding Name}" Margin="6,8,2,0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="White" />
-                        <TextBlock Text="{Binding YearsText}" Margin="6,1,2,0" FontSize="12" Foreground="{StaticResource FaintText}" />
+                        <TextBlock Text="{Binding Name}" Margin="2,8,2,0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="White" />
+                        <TextBlock Text="{Binding YearsText}" Margin="2,1,2,0" FontSize="12" Foreground="{StaticResource FaintText}" />
                     </StackPanel>
                 </Button>
             </DataTemplate>
