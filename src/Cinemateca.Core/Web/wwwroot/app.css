@@ -157,8 +157,9 @@ svg { fill: currentColor; }
 /* ---------- TV: mesma tela, ampliada; foco visível em tudo ---------- */
 body.tv .nav-item.focus, body.tv .icon-btn.focus, body.tv .search.focus { box-shadow: 0 0 0 3px #fff; }
 body.tv .section-title .link.focus { box-shadow: 0 0 0 2px #fff; }
-body.tv #content { overflow: hidden; }
-body.tv .row { overflow: hidden; }
+/* a TV continua podendo rolar (setas, ponteiro/roda do controle); só esconde as barras */
+body.tv #content, body.tv .row { scrollbar-width: none; -ms-overflow-style: none; }
+body.tv #content::-webkit-scrollbar, body.tv .row::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 /* ---------- celular ---------- */
 @media (max-width: 760px) {

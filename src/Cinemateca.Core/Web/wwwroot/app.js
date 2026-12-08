@@ -358,6 +358,15 @@
       var score = main + cross * 2.5;
       if (score < bestScore) { bestScore = score; best = el; }
     }
+    var ct = $('content');
+    if ((dir === 38 || dir === 40) && !playing && ct.contains(cur)) {
+      // sem item focável na direção, ou o próximo está a mais de uma tela: rola o conteúdo
+      var cr = ct.getBoundingClientRect(), step = Math.round(ct.clientHeight * 0.6);
+      var far = best && (dir === 40 ? best.getBoundingClientRect().top > cr.bottom + 10 && c.bottom < cr.bottom - step
+                                     : best.getBoundingClientRect().bottom < cr.top - 10 && c.top > cr.top + step);
+      var canScroll = dir === 40 ? ct.scrollTop + ct.clientHeight < ct.scrollHeight - 1 : ct.scrollTop > 0;
+      if (canScroll && (!best || far || !ct.contains(best))) { ct.scrollTop += dir === 40 ? step : -step; return; }
+    }
     if (best) setFocus(best);
   }
   function activate() {
