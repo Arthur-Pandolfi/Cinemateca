@@ -1,0 +1,16 @@
+<ui:FluentWindow x:Class="Cinemateca.PickMovieWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Adicionar filme à coleção" Width="520" Height="560" WindowStartupLocation="CenterOwner"
+        ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" ShowInTaskbar="False">
+    <DockPanel>
+        <ui:TitleBar DockPanel.Dock="Top" Title="Adicionar filme à coleção" ShowMaximize="False" ShowMinimize="False" />
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20">
+            <ui:Button Content="Adicionar" Appearance="Primary" IsDefault="True" Width="120" Click="Ok_Click" />
+            <ui:Button Content="Cancelar" IsCancel="True" Width="120" Margin="8,0,0,0" />
+        </StackPanel>
+        <ui:TextBox x:Name="Filter" DockPanel.Dock="Top" Margin="20,4,20,10" PlaceholderText="Filtrar..." TextChanged="Filter_TextChanged" />
+        <ListBox x:Name="List" Margin="20,0" DisplayMemberPath="Label" MouseDoubleClick="Ok_Click" />
+    </DockPanel>
+</ui:FluentWindow>

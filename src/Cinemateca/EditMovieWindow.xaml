@@ -1,0 +1,26 @@
+<ui:FluentWindow x:Class="Cinemateca.EditMovieWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Editar informações" Width="560" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
+        ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" ShowInTaskbar="False">
+    <StackPanel>
+        <ui:TitleBar Title="Editar informações" ShowMaximize="False" ShowMinimize="False" />
+        <StackPanel Margin="24,4,24,24">
+            <TextBlock x:Name="FileText" Foreground="{StaticResource FaintText}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,0,14" />
+            <TextBlock Text="Título" Margin="0,0,0,6" />
+            <ui:TextBox x:Name="TitleBox" PlaceholderText="Ex.: Harry Potter e a Pedra Filosofal" />
+            <TextBlock Text="Ano" Margin="0,14,0,6" />
+            <ui:TextBox x:Name="YearBox" Width="120" HorizontalAlignment="Left" PlaceholderText="Ex.: 2001" MaxLength="4" />
+            <TextBlock Text="Sinopse" Margin="0,14,0,6" />
+            <ui:TextBox x:Name="SynopsisBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90" MaxHeight="180" VerticalScrollBarVisibility="Auto" PlaceholderText="Opcional" />
+            <TextBlock Text="Coleção" Margin="0,14,0,6" />
+            <ComboBox x:Name="CollectionBox" DisplayMemberPath="Name" />
+            <TextBlock Text="&quot;Automático&quot; deixa o app agrupar sozinho pelo título." FontSize="11" Foreground="{StaticResource FaintText}" Margin="2,4,0,0" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
+                <ui:Button Content="Salvar" Appearance="Primary" IsDefault="True" Width="120" Click="Save_Click" />
+                <ui:Button Content="Cancelar" IsCancel="True" Width="120" Margin="8,0,0,0" />
+            </StackPanel>
+        </StackPanel>
+    </StackPanel>
+</ui:FluentWindow>

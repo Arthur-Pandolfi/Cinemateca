@@ -1,0 +1,205 @@
+<Application x:Class="Cinemateca.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:local="clr-namespace:Cinemateca"
+             ShutdownMode="OnExplicitShutdown">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ui:ThemesDictionary Theme="Dark" />
+                <ui:ControlsDictionary />
+            </ResourceDictionary.MergedDictionaries>
+
+            <local:ImageConverter x:Key="Img" />
+            <local:ImageConverter x:Key="ImgLarge" DecodeWidth="700" />
+            <local:BoolToVis x:Key="BoolVis" />
+            <local:BoolToVis x:Key="InvBoolVis" Invert="True" />
+            <local:NullToVis x:Key="NullVis" />
+            <local:NullToVis x:Key="NotNullVis" Invert="True" />
+            <local:ProgressToWidth x:Key="ProgW" />
+
+            <Color x:Key="AccentRed">#FFE5484D</Color>
+            <SolidColorBrush x:Key="Accent" Color="#FFE5484D" />
+            <SolidColorBrush x:Key="CardBg" Color="#26FFFFFF" />
+            <SolidColorBrush x:Key="SubtleText" Color="#B3FFFFFF" />
+            <SolidColorBrush x:Key="FaintText" Color="#80FFFFFF" />
+            <LinearGradientBrush x:Key="PlaceholderBrush" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#FF3A2A4F" Offset="0" />
+                <GradientStop Color="#FF1E2A44" Offset="1" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="AccentGradient" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#FFE5484D" Offset="0" />
+                <GradientStop Color="#FF8E2DE2" Offset="1" />
+            </LinearGradientBrush>
+
+            <!-- Botão "card" sem chrome com zoom ao passar o mouse -->
+            <Style x:Key="CardButton" TargetType="Button">
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+                <Setter Property="RenderTransform"><Setter.Value><ScaleTransform /></Setter.Value></Setter>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <ContentPresenter />
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Style.Triggers>
+                    <EventTrigger RoutedEvent="MouseEnter">
+                        <BeginStoryboard><Storyboard>
+                            <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.04" Duration="0:0:0.15" />
+                            <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.04" Duration="0:0:0.15" />
+                        </Storyboard></BeginStoryboard>
+                    </EventTrigger>
+                    <EventTrigger RoutedEvent="MouseLeave">
+                        <BeginStoryboard><Storyboard>
+                            <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" To="1" Duration="0:0:0.15" />
+                            <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" To="1" Duration="0:0:0.15" />
+                        </Storyboard></BeginStoryboard>
+                    </EventTrigger>
+                </Style.Triggers>
+            </Style>
+
+            <!-- Navegação lateral -->
+            <Style x:Key="NavButton" TargetType="RadioButton">
+                <Setter Property="Foreground" Value="#D9FFFFFF" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="Margin" Value="0,2" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Border x:Name="Bd" CornerRadius="6" Background="Transparent" Padding="12,9">
+                                <Grid>
+                                    <Border x:Name="Pill" Width="3" Height="16" CornerRadius="2" Background="{StaticResource Accent}" HorizontalAlignment="Left" Margin="-12,0,0,0" Visibility="Collapsed" />
+                                    <ContentPresenter VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#14FFFFFF" /></Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="#1FFFFFFF" />
+                                    <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="SectionTitle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="20" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="White" />
+                <Setter Property="Margin" Value="0,18,0,10" />
+            </Style>
+            <Style x:Key="PageTitle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="28" />
+                <Setter Property="FontWeight" Value="Bold" />
+                <Setter Property="Foreground" Value="White" />
+                <Setter Property="Margin" Value="0,0,0,6" />
+            </Style>
+
+            <!-- Pôster de filme -->
+            <DataTemplate x:Key="MovieCard">
+                <Button Style="{StaticResource CardButton}" Click="MovieCard_Click" Margin="0,0,16,18" Width="168" ToolTip="{Binding FileName}">
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Assistir" Click="Ctx_Play"><MenuItem.Icon><ui:SymbolIcon Symbol="Play24" /></MenuItem.Icon></MenuItem>
+                            <MenuItem Header="Detalhes" Click="Ctx_Details"><MenuItem.Icon><ui:SymbolIcon Symbol="Info24" /></MenuItem.Icon></MenuItem>
+                            <MenuItem Header="Editar informações / coleção..." Click="Ctx_Edit"><MenuItem.Icon><ui:SymbolIcon Symbol="Edit24" /></MenuItem.Icon></MenuItem>
+                            <MenuItem Header="Trocar capa..." Click="Ctx_Cover"><MenuItem.Icon><ui:SymbolIcon Symbol="Image24" /></MenuItem.Icon></MenuItem>
+                            <MenuItem Header="Mostrar na pasta" Click="Ctx_Open"><MenuItem.Icon><ui:SymbolIcon Symbol="FolderOpen24" /></MenuItem.Icon></MenuItem>
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                    <StackPanel>
+                        <Border CornerRadius="8" Width="168" Height="252" Background="{StaticResource PlaceholderBrush}" ClipToBounds="True">
+                            <Grid>
+                                <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontSize="17" FontWeight="SemiBold" Margin="14" VerticalAlignment="Bottom" Foreground="#E6FFFFFF" />
+                                <Border CornerRadius="8">
+                                    <Border.Background>
+                                        <ImageBrush Stretch="UniformToFill" ImageSource="{Binding DisplayImage, Converter={StaticResource Img}}" />
+                                    </Border.Background>
+                                </Border>
+                                <Border VerticalAlignment="Bottom" Height="4" Background="#55000000" Visibility="{Binding CanResume, Converter={StaticResource BoolVis}}">
+                                    <Border HorizontalAlignment="Left" Background="{StaticResource Accent}" Width="{Binding Progress, Converter={StaticResource ProgW}, ConverterParameter=168}" />
+                                </Border>
+                                <Border Background="#CC000000" CornerRadius="4" Padding="6,2" Margin="6" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="{Binding Watched, Converter={StaticResource BoolVis}}">
+                                    <TextBlock Text="✓ Visto" FontSize="11" Foreground="White" />
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <TextBlock Text="{Binding Title}" Margin="2,8,2,0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="White" />
+                        <TextBlock Text="{Binding YearText}" Margin="2,1,2,0" FontSize="12" Foreground="{StaticResource FaintText}" />
+                    </StackPanel>
+                </Button>
+            </DataTemplate>
+
+            <!-- Card largo para "Continuar assistindo" -->
+            <DataTemplate x:Key="ResumeCard">
+                <Button Style="{StaticResource CardButton}" Click="ResumeCard_Click" Margin="0,0,16,12" Width="300">
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Continuar" Click="Ctx_Play" />
+                            <MenuItem Header="Detalhes" Click="Ctx_Details" />
+                            <MenuItem Header="Remover de Continuar assistindo" Click="Ctx_ClearProgress" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                    <StackPanel>
+                        <Border CornerRadius="8" Width="300" Height="169" Background="{StaticResource PlaceholderBrush}" ClipToBounds="True">
+                            <Grid>
+                                <Border CornerRadius="8">
+                                    <Border.Background>
+                                        <ImageBrush Stretch="UniformToFill" ImageSource="{Binding WideImage, Converter={StaticResource Img}}" />
+                                    </Border.Background>
+                                </Border>
+                                <Border Width="48" Height="48" CornerRadius="24" Background="#99000000">
+                                    <ui:SymbolIcon Symbol="Play24" Filled="True" FontSize="24" Foreground="White" />
+                                </Border>
+                                <Border VerticalAlignment="Bottom" Height="4" Background="#55000000">
+                                    <Border HorizontalAlignment="Left" Background="{StaticResource Accent}" Width="{Binding Progress, Converter={StaticResource ProgW}, ConverterParameter=300}" />
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <TextBlock Text="{Binding Title}" Margin="2,8,2,0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="White" />
+                        <TextBlock Text="{Binding RemainingText}" Margin="2,1,2,0" FontSize="12" Foreground="{StaticResource FaintText}" />
+                    </StackPanel>
+                </Button>
+            </DataTemplate>
+
+            <!-- Coleção -->
+            <DataTemplate x:Key="CollectionCard">
+                <Button Style="{StaticResource CardButton}" Click="CollectionCard_Click" Margin="0,0,20,18" Width="176">
+                    <StackPanel>
+                        <Grid Width="176" Height="262">
+                            <Border CornerRadius="8" Width="150" Height="240" Background="#33FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,0,0,0" />
+                            <Border CornerRadius="8" Width="160" Height="246" Background="#55FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,5,0,0" />
+                            <Border CornerRadius="8" Width="168" Height="252" Background="{StaticResource PlaceholderBrush}" VerticalAlignment="Bottom" ClipToBounds="True">
+                                <Grid>
+                                    <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontSize="18" FontWeight="Bold" Margin="14" VerticalAlignment="Bottom" />
+                                    <Border CornerRadius="8">
+                                        <Border.Background>
+                                            <ImageBrush Stretch="UniformToFill" ImageSource="{Binding DisplayImage, Converter={StaticResource Img}}" />
+                                        </Border.Background>
+                                    </Border>
+                                    <Border Background="#D9000000" CornerRadius="4" Padding="7,3" Margin="8" HorizontalAlignment="Left" VerticalAlignment="Top">
+                                        <TextBlock Text="{Binding CountText}" FontSize="11" FontWeight="SemiBold" Foreground="White" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                        <TextBlock Text="{Binding Name}" Margin="6,8,2,0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="White" />
+                        <TextBlock Text="{Binding YearsText}" Margin="6,1,2,0" FontSize="12" Foreground="{StaticResource FaintText}" />
+                    </StackPanel>
+                </Button>
+            </DataTemplate>
+
+            <ItemsPanelTemplate x:Key="WrapPanelTpl"><WrapPanel /></ItemsPanelTemplate>
+            <ItemsPanelTemplate x:Key="RowPanelTpl"><VirtualizingStackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

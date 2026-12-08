@@ -1,0 +1,90 @@
+<UserControl x:Class="Cinemateca.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Padding="28,0,12,20">
+        <StackPanel Margin="0,8,16,0" MaxWidth="900" HorizontalAlignment="Left">
+            <TextBlock Text="Configurações" Style="{StaticResource PageTitle}" />
+
+            <TextBlock Text="Pastas da biblioteca" Style="{StaticResource SectionTitle}" />
+            <ui:Card Padding="18">
+                <StackPanel>
+                    <TextBlock Foreground="{StaticResource SubtleText}" TextWrapping="Wrap" Margin="0,0,0,10"
+                               Text="O app procura vídeos nestas pastas (e subpastas) e observa novos arquivos automaticamente." />
+                    <ItemsControl x:Name="FolderList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,0,0,6">
+                                    <ui:Button DockPanel.Dock="Right" Icon="{ui:SymbolIcon Delete24}" Appearance="Transparent" ToolTip="Remover pasta da biblioteca" Click="RemoveFolder_Click" />
+                                    <ui:SymbolIcon Symbol="Folder24" Margin="0,0,10,0" />
+                                    <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock x:Name="NoFolders" Text="Nenhuma pasta escolhida." Foreground="{StaticResource FaintText}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <ui:Button Appearance="Primary" Icon="{ui:SymbolIcon FolderAdd24}" Content="Adicionar pasta" Click="AddFolder_Click" />
+                        <ui:Button Icon="{ui:SymbolIcon ArrowClockwise24}" Content="Reescanear agora" Margin="8,0,0,0" Click="Rescan_Click" />
+                    </StackPanel>
+                    <TextBlock x:Name="LibInfo" Foreground="{StaticResource FaintText}" Margin="0,10,0,0" />
+                </StackPanel>
+            </ui:Card>
+
+            <TextBlock Text="Downloads" Style="{StaticResource SectionTitle}" />
+            <ui:Card Padding="18">
+                <StackPanel>
+                    <TextBlock Text="Pasta de destino" FontWeight="SemiBold" />
+                    <DockPanel Margin="0,6,0,0">
+                        <ui:Button DockPanel.Dock="Right" Content="Alterar" Click="DlFolder_Click" Margin="8,0,0,0" />
+                        <TextBlock x:Name="DlFolderText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{StaticResource SubtleText}" />
+                    </DockPanel>
+                    <TextBlock Text="Downloads ao mesmo tempo" FontWeight="SemiBold" Margin="0,16,0,6" />
+                    <ComboBox x:Name="ParallelBox" Width="200" HorizontalAlignment="Left" SelectionChanged="Parallel_Changed">
+                        <ComboBoxItem Content="1" Tag="1" />
+                        <ComboBoxItem Content="2" Tag="2" />
+                        <ComboBoxItem Content="3" Tag="3" />
+                        <ComboBoxItem Content="4" Tag="4" />
+                        <ComboBoxItem Content="5" Tag="5" />
+                        <ComboBoxItem Content="8" Tag="8" />
+                        <ComboBoxItem Content="Sem limite" Tag="0" />
+                    </ComboBox>
+                </StackPanel>
+            </ui:Card>
+
+            <TextBlock Text="Informações online (TMDB) — opcional" Style="{StaticResource SectionTitle}" />
+            <ui:Card Padding="18">
+                <StackPanel>
+                    <TextBlock Foreground="{StaticResource SubtleText}" TextWrapping="Wrap"
+                               Text="O app funciona sem internet, usando metadados e nomes de arquivo. Com uma chave gratuita do TMDB (themoviedb.org → Configurações → API), ele também busca pôsteres, sinopses em português e a coleção oficial de cada filme." />
+                    <DockPanel Margin="0,12,0,0">
+                        <ui:Button x:Name="TmdbSave" DockPanel.Dock="Right" Appearance="Primary" Content="Salvar e testar" Margin="8,0,0,0" Click="Tmdb_Click" />
+                        <ui:PasswordBox x:Name="TmdbBox" PlaceholderText="Chave da API (v3) ou token de leitura (v4)" />
+                    </DockPanel>
+                    <TextBlock x:Name="TmdbStatus" Margin="0,8,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </ui:Card>
+
+            <TextBlock Text="Comportamento" Style="{StaticResource SectionTitle}" />
+            <ui:Card Padding="18">
+                <StackPanel>
+                    <CheckBox x:Name="TrayCheck" Content="Ao fechar a janela, continuar rodando na bandeja do sistema" Checked="Behavior_Changed" Unchecked="Behavior_Changed" />
+                    <TextBlock Text="(Com downloads em andamento o app sempre vai para a bandeja, para não interrompê-los.)" FontSize="12" Foreground="{StaticResource FaintText}" Margin="28,0,0,8" />
+                    <CheckBox x:Name="NextCheck" Content="Ao terminar um filme de uma coleção, tocar o próximo automaticamente" Checked="Behavior_Changed" Unchecked="Behavior_Changed" />
+                </StackPanel>
+            </ui:Card>
+
+            <TextBlock Text="Sobre" Style="{StaticResource SectionTitle}" />
+            <ui:Card Padding="18">
+                <StackPanel>
+                    <TextBlock Text="Cinemateca 1.0 — player e biblioteca de filmes" FontWeight="SemiBold" />
+                    <TextBlock Foreground="{StaticResource SubtleText}" TextWrapping="Wrap" Margin="0,6,0,0"
+                               Text="Reprodução via LibVLC (toca praticamente qualquer formato). Atalhos no player: Espaço (pausar), ←/→ (10 s), ↑/↓ (volume), F (tela cheia), Esc (sair da tela cheia), M (mudo), N (próximo)." />
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <ui:Button Content="Abrir pasta de dados do app" Icon="{ui:SymbolIcon FolderOpen24}" Click="DataFolder_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </ui:Card>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

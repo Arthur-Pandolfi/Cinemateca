@@ -1,0 +1,144 @@
+using LibVLCSharp.Shared;
+
+namespace Cinemateca.Core;
+
+public class FileMetadata
+{
+    public string? Title;
+    public int? Year;
+    public string? Description;
+    public double Duration;
+    public int Width, Height;
+    public string? VideoCodec, AudioCodec;
+    public byte[]? Cover;
+    public int AudioTracks, SubtitleTracks;
+    /// <summary>Candidatos a coleção em ordem de prioridade (tag collection, série, agrupamento, álbum).</summary>
+    public List<string> CollectionCandidates = new();
+    public string? Album;
+    /// <summary>Verdadeiro quando o único candidato veio do campo álbum (sinal mais fraco).</summary>
+    public bool CollectionFromAlbum => CollectionCandidates.Count > 0 && Album != null && TextUtil.Normalize(CollectionCandidates[0]) == TextUtil.Normalize(Album);
+    public int? Sequence;
+    public string? Genre;
+}
+
+public static class MetadataReader
+{
+    public static async Task<FileMetadata> ReadAsync(string path)
+    {
+        var md = new FileMetadata();
+        // 1) TagLib# (título, ano, sinopse, capa embutida)
+        try
+        {
+            using var f = TagLib.File.Create(path);
+            var tag = f.Tag;
+            md.Title = tag.Title?.Trim();
+            if (tag.Year > 1800) md.Year = (int)tag.Year;
+            md.Description = FirstNonEmpty(tag.Description, tag.Comment);
+            if (tag.Pictures?.Length > 0)
+            {
+                var pic = tag.Pictures.FirstOrDefault(p => p.Type == TagLib.PictureType.FrontCover) ?? tag.Pictures[0];
+                if (pic.Data?.Count > 100) md.Cover = pic.Data.Data;
+            }
+            // tags personalizadas (----:com.apple.iTunes:collection etc.) e série de TV (tvsh)
+            if (f.GetTag(TagLib.TagTypes.Apple, false) is TagLib.Mpeg4.AppleTag apple)
+            {
+                foreach (var name in new[] { "collection", "COLLECTION", "Collection", "saga", "SAGA", "franchise", "FRANCHISE" })
+                    AddCandidate(md, SafeGet(() => apple.GetDashBox("com.apple.iTunes", name)));
+                AddCandidate(md, SafeGet(() => apple.GetText(TagLib.ByteVector.FromString("tvsh", TagLib.StringType.Latin1))?.FirstOrDefault()));
+                var ep = SafeGet(() => apple.DataBoxes(TagLib.ByteVector.FromString("tves", TagLib.StringType.Latin1)).FirstOrDefault()?.Data);
+                if (ep is { Count: >= 1 }) { var n = 0; foreach (var b in ep) n = (n << 8) | b; if (n > 0 && n < 1000) md.Sequence ??= n; }
+            }
+            AddCandidate(md, tag.Grouping);
+            md.Album = tag.Album?.Trim();
+            if (tag.Track > 0 && tag.Track < 1000) md.Sequence ??= (int)tag.Track;
+            if (tag.Genres?.Length > 0) md.Genre = string.Join(", ", tag.Genres.Where(g => !string.IsNullOrWhiteSpace(g)).Select(g => g.Trim()).Distinct());
+            var p = f.Properties;
+            if (p != null)
+            {
+                md.Duration = p.Duration.TotalSeconds;
+                md.Width = p.VideoWidth; md.Height = p.VideoHeight;
+                foreach (var c in p.Codecs)
+                {
+                    if (c == null) continue;
+                    if (c.MediaTypes.HasFlag(TagLib.MediaTypes.Video) && md.VideoCodec == null) md.VideoCodec = c.Description;
+                    if (c.MediaTypes.HasFlag(TagLib.MediaTypes.Audio) && md.AudioCodec == null) md.AudioCodec = c.Description;
+                }
+            }
+        }
+        catch (Exception ex) { AppPaths.Log($"TagLib falhou em {path}: {ex.Message}"); }
+
+        // 2) LibVLC (duração, resolução e codecs confiáveis para qualquer formato)
+        try
+        {
+            var media = new Media(Vlc.Lib, new Uri(path));
+            Vlc.DisposeLater(media);
+            var st = await media.Parse(MediaParseOptions.ParseLocal, 8000);
+            if (st == MediaParsedStatus.Done)
+            {
+                if (media.Duration > 0) md.Duration = media.Duration / 1000.0;
+                foreach (var t in media.Tracks)
+                {
+                    if (t.TrackType == TrackType.Video && t.Data.Video.Width > 0) { md.Width = (int)t.Data.Video.Width; md.Height = (int)t.Data.Video.Height; md.VideoCodec = Vlc.FourCC(t.Codec); }
+                    if (t.TrackType == TrackType.Audio) { md.AudioTracks++; if (md.AudioCodec == null || md.AudioTracks == 1) md.AudioCodec = Vlc.FourCC(t.Codec); }
+                    if (t.TrackType == TrackType.Text) md.SubtitleTracks++;
+                }
+                var vt = media.Meta(MetadataType.Title);
+                // o VLC devolve o nome do arquivo quando não há título
+                if (string.IsNullOrWhiteSpace(md.Title) && !string.IsNullOrWhiteSpace(vt) &&
+                    !string.Equals(vt, Path.GetFileName(path), StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(vt, Path.GetFileNameWithoutExtension(path), StringComparison.OrdinalIgnoreCase))
+                    md.Title = vt.Trim();
+                if (md.Year == null)
+                {
+                    var d = media.Meta(MetadataType.Date);
+                    if (!string.IsNullOrEmpty(d) && d.Length >= 4 && int.TryParse(d[..4], out var y) && y > 1800) md.Year = y;
+                }
+                md.Description ??= FirstNonEmpty(media.Meta(MetadataType.Description));
+                AddCandidate(md, media.Meta(MetadataType.ShowName));
+                md.Album ??= FirstNonEmpty(media.Meta(MetadataType.Album));
+                md.Genre ??= FirstNonEmpty(media.Meta(MetadataType.Genre));
+                if (md.Sequence == null && int.TryParse(media.Meta(MetadataType.Episode), out var epn) && epn > 0 && epn < 1000) md.Sequence = epn;
+                if (md.Sequence == null && int.TryParse((media.Meta(MetadataType.TrackNumber) ?? "").Split('/')[0], out var trk) && trk > 0 && trk < 1000) md.Sequence = trk;
+                if (md.Cover == null)
+                {
+                    var art = media.Meta(MetadataType.ArtworkURL);
+                    if (!string.IsNullOrEmpty(art) && Uri.TryCreate(art, UriKind.Absolute, out var u) && u.IsFile && File.Exists(u.LocalPath))
+                        md.Cover = await File.ReadAllBytesAsync(u.LocalPath);
+                }
+            }
+        }
+        catch (Exception ex) { AppPaths.Log($"LibVLC parse falhou em {path}: {ex.Message}"); }
+        // o álbum só vale como coleção se for diferente do próprio título
+        if (!string.IsNullOrWhiteSpace(md.Album) && !SameText(md.Album, md.Title) && !SameText(md.Album, Path.GetFileNameWithoutExtension(path)))
+            AddCandidate(md, md.Album);
+        md.CollectionCandidates.RemoveAll(c => SameText(c, md.Title) || !TitleParser.IsGoodMetadataTitle(c, "x.mp4") || int.TryParse(c, out _));
+        return md;
+    }
+
+    static void AddCandidate(FileMetadata md, string? v)
+    {
+        if (string.IsNullOrWhiteSpace(v)) return;
+        v = v.Trim();
+        if (!md.CollectionCandidates.Any(c => SameText(c, v))) md.CollectionCandidates.Add(v);
+    }
+
+    static bool SameText(string? a, string? b) => a != null && b != null && TextUtil.Normalize(a) == TextUtil.Normalize(b);
+
+    static T? SafeGet<T>(Func<T?> f) { try { return f(); } catch { return default; } }
+
+    static string? FirstNonEmpty(params string?[] s) => s.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim();
+
+    /// <summary>Grava título/ano no arquivo (usado pelo baixador).</summary>
+    public static bool WriteTitle(string path, string title, int? year, string? mime = null)
+    {
+        try
+        {
+            using var f = mime != null ? TagLib.File.Create(path, mime, TagLib.ReadStyle.Average) : TagLib.File.Create(path);
+            f.Tag.Title = title;
+            if (year != null) f.Tag.Year = (uint)year.Value;
+            f.Save();
+            return true;
+        }
+        catch (Exception ex) { AppPaths.Log($"Não foi possível gravar título em {path}: {ex.Message}"); return false; }
+    }
+}

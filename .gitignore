@@ -1,0 +1,13 @@
+bin/
+obj/
+*.user
+*.suo
+.vs/
+*.exe
+*.part
+testdata/Filmes/
+testdata/serve/
+*.mp4
+*.mkv
+*.avi
+*.webm

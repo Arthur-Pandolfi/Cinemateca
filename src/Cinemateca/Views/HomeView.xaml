@@ -1,0 +1,83 @@
+<UserControl x:Class="Cinemateca.Views.HomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <Grid>
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Padding="28,0,12,20">
+            <StackPanel x:Name="Content">
+                <!-- Destaque -->
+                <Border x:Name="Hero" CornerRadius="12" Height="300" Margin="0,8,16,6" ClipToBounds="True" Background="{StaticResource PlaceholderBrush}">
+                    <Grid>
+                        <Border CornerRadius="12">
+                            <Border.Background>
+                                <ImageBrush x:Name="HeroImage" Stretch="UniformToFill" />
+                            </Border.Background>
+                        </Border>
+                        <Border CornerRadius="12">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop Color="#F0101018" Offset="0" />
+                                    <GradientStop Color="#A0101018" Offset="0.5" />
+                                    <GradientStop Color="#10101018" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center" Margin="40,0,0,0" MaxWidth="560" HorizontalAlignment="Left">
+                            <TextBlock x:Name="HeroKicker" Text="EM DESTAQUE" FontSize="12" FontWeight="Bold" Foreground="{StaticResource Accent}" />
+                            <TextBlock x:Name="HeroTitle" FontSize="34" FontWeight="Bold" TextWrapping="Wrap" Margin="0,6,0,4" />
+                            <TextBlock x:Name="HeroInfo" Foreground="{StaticResource SubtleText}" />
+                            <TextBlock x:Name="HeroSynopsis" Foreground="{StaticResource SubtleText}" TextWrapping="Wrap" MaxHeight="60" TextTrimming="WordEllipsis" Margin="0,10,0,0" />
+                            <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                                <ui:Button x:Name="HeroPlay" Appearance="Primary" Icon="{ui:SymbolIcon Play24, Filled=True}" Content="Assistir" Padding="18,8" Click="HeroPlay_Click" />
+                                <ui:Button Content="Detalhes" Icon="{ui:SymbolIcon Info24}" Margin="10,0,0,0" Padding="16,8" Click="HeroDetails_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <StackPanel x:Name="ResumeSection">
+                    <TextBlock Text="Continuar assistindo" Style="{StaticResource SectionTitle}" />
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Padding="0,0,0,6">
+                        <ItemsControl x:Name="ResumeList" ItemTemplate="{StaticResource ResumeCard}" ItemsPanel="{StaticResource RowPanelTpl}" />
+                    </ScrollViewer>
+                </StackPanel>
+
+                <StackPanel x:Name="CollectionsSection">
+                    <DockPanel>
+                        <ui:Button DockPanel.Dock="Right" Content="Ver todas" Appearance="Transparent" Click="AllCollections_Click" VerticalAlignment="Bottom" Margin="0,0,16,6" />
+                        <TextBlock Text="Coleções" Style="{StaticResource SectionTitle}" />
+                    </DockPanel>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Padding="0,0,0,6">
+                        <ItemsControl x:Name="CollectionsList" ItemTemplate="{StaticResource CollectionCard}" ItemsPanel="{StaticResource RowPanelTpl}" />
+                    </ScrollViewer>
+                </StackPanel>
+
+                <StackPanel x:Name="RecentSection">
+                    <TextBlock Text="Adicionados recentemente" Style="{StaticResource SectionTitle}" />
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Padding="0,0,0,6">
+                        <ItemsControl x:Name="RecentList" ItemTemplate="{StaticResource MovieCard}" ItemsPanel="{StaticResource RowPanelTpl}" />
+                    </ScrollViewer>
+                </StackPanel>
+
+                <StackPanel x:Name="AllSection">
+                    <TextBlock x:Name="AllTitle" Text="Todos os filmes" Style="{StaticResource SectionTitle}" />
+                    <ItemsControl x:Name="AllList" ItemTemplate="{StaticResource MovieCard}" ItemsPanel="{StaticResource WrapPanelTpl}" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Primeiro uso -->
+        <StackPanel x:Name="Welcome" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="560" Visibility="Collapsed">
+            <Border Width="86" Height="86" CornerRadius="22" Background="{StaticResource AccentGradient}" HorizontalAlignment="Center">
+                <ui:SymbolIcon Symbol="MoviesAndTv24" Filled="True" FontSize="46" Foreground="White" />
+            </Border>
+            <TextBlock Text="Bem-vindo à Cinemateca" FontSize="30" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,22,0,8" />
+            <TextBlock x:Name="WelcomeText" TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource SubtleText}" FontSize="15"
+                       Text="Escolha a pasta onde estão seus filmes. O app vai encontrar os vídeos (inclusive em subpastas), identificar os títulos e montar as coleções sozinho." />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,26,0,0">
+                <ui:Button Appearance="Primary" Icon="{ui:SymbolIcon FolderAdd24}" Content="Escolher pasta de filmes" Padding="18,10" Click="AddFolder_Click" />
+                <ui:Button Icon="{ui:SymbolIcon ArrowDownload24}" Content="Baixar vídeos" Padding="18,10" Margin="10,0,0,0" Click="Downloads_Click" />
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</UserControl>
