@@ -8,6 +8,13 @@ if (args.Length > 0 && args[0] == "serve")
     await Task.Delay(-1);
 }
 
+if (args.Length > 0 && args[0] == "fakeapi")
+{
+    var fa = new FakeApi(File.ReadAllBytes(args[1]));
+    Console.WriteLine(fa.Base);
+    await Task.Delay(-1);
+}
+
 if (args.Length > 0 && args[0] == "diag")
 {
     AppPaths.Init(Path.Combine(Path.GetTempPath(), "cine_diag"));
@@ -201,9 +208,153 @@ Console.WriteLine("== Persistência ==");
 var svc2 = new LibraryService(); svc2.Load();
 Check(svc2.GetMovies().Count == svc.GetMovies().Count && svc2.GetCollections().Any(c => c.Name == "Meus Favoritos"), "biblioteca salva e recarregada");
 
+svc.StopWatching();
+
+Console.WriteLine("== Separação pelos metadados do MP4 ==");
+var work3 = Path.Combine(work, "meta");
+var lib3 = Path.Combine(work3, "Filmes");
+CopyDir(Path.Combine(root, "Meta"), lib3);
+// tag personalizada ----:com.apple.iTunes:collection
+var custom = Path.Combine(lib3, "custom_x.mp4");
+File.Copy(Path.Combine(lib3, "clip_e.mp4"), custom);
+using (var tf = TagLib.File.Create(custom))
+{
+    var ap = (TagLib.Mpeg4.AppleTag)tf.GetTag(TagLib.TagTypes.Apple, true);
+    ap.Title = "Missão Lunar"; ap.Album = null;
+    ap.SetDashBox("com.apple.iTunes", "collection", "Trilogia Lunar");
+    tf.Save();
+}
+AppPaths.Init(Path.Combine(work3, "data"));
+var s3 = new LibraryService(); s3.Load(); s3.Settings.LibraryFolders.Add(lib3);
+await s3.ScanAsync();
+s3.StartWatching();
+void Dump3()
+{
+    foreach (var m in s3.GetMovies().OrderBy(m => m.FilePath))
+        Console.WriteLine($"    - {Path.GetRelativePath(lib3, m.FilePath),-40} '{m.Title}' {m.Year} seq={m.SequenceNumber} meta={m.MetaCollection}{(m.MetaCollectionIsAlbum ? "(álbum)" : "")} gen={m.Genre} col={s3.CollectionOf(m)?.Name ?? "-"}");
+}
+Dump3();
+var cols3 = s3.GetCollections();
+var fronteira = cols3.FirstOrDefault(c => c.Name == "Saga Fronteira");
+Check(fronteira?.Movies.Select(m => m.Title).SequenceEqual(new[] { "Operação Fronteira", "Retorno ao Deserto", "O Último Posto" }) == true, "álbum em comum separa títulos sem relação, em ordem (inclui subpasta)");
+Check(fronteira?.Movies[0].Genre == "Ação" && fronteira.Movies[0].Year == 2010, "gênero e ano lidos dos metadados");
+var aurora = cols3.FirstOrDefault(c => c.Name == "Crônicas de Aurora");
+Check(aurora?.Movies.Count == 3 && aurora.Movies[0].Title == "A Origem" && aurora.Movies[1].Title == "O Despertar",
+    $"série (tvsh) ordenada por episódio + arquivo sem tag entra pelo título ({string.Join(", ", aurora?.Movies.Select(m => m.Title) ?? [])})");
+Check(cols3.Any(c => c.Name == "Clássicos de Domingo" && c.Movies.Count == 1), "agrupamento (©grp) explícito cria coleção");
+Check(cols3.Any(c => c.Name == "Trilogia Lunar" && c.Movies.Count == 1), "tag personalizada 'collection' cria coleção");
+Check(s3.GetMovies().Where(m => m.Title is "Filme Sozinho" or "Outro Sozinho").All(m => m.CollectionId == null), "álbum igual ao título / álbum único não criam coleção");
+Check(s3.GetMovies().Count == 10, $"10 filmes (tem {s3.GetMovies().Count})");
+
+// organização física em pastas
+var moved = await s3.OrganizeFilesAsync();
+await Task.Delay(4000); // deixa o observador de pastas reagir
+Dump3();
+Check(moved == 8, $"8 arquivos movidos (moveu {moved})");
+Check(File.Exists(Path.Combine(lib3, "Saga Fronteira", "arquivo_001.mp4")) && File.Exists(Path.Combine(lib3, "Saga Fronteira", "arquivo_003.mp4"))
+      && File.Exists(Path.Combine(lib3, "Crônicas de Aurora", "clip_b.mp4")), "arquivos movidos para a pasta da coleção");
+Check(File.Exists(Path.Combine(lib3, "Saga Fronteira", "arquivo_001.srt")) && !File.Exists(Path.Combine(lib3, "arquivo_001.srt")), "legenda vai junto com o filme");
+Check(!Directory.Exists(Path.Combine(lib3, "sub")), "pasta vazia antiga removida");
+Check(File.Exists(Path.Combine(lib3, "clip_d.mp4")), "filme sem coleção fica onde estava");
+Check(s3.GetMovies().Count == 10 && s3.GetMovies().All(m => File.Exists(m.FilePath)), "biblioteca segue com os 10 filmes e caminhos atualizados");
+Check(await s3.OrganizeFilesAsync() == 0, "organizar de novo não move nada");
+
+// biblioteca antiga (sem leitura de coleção) é relida automaticamente
+foreach (var m in s3.GetMovies()) { m.MetaVersion = 0; m.MetaCollection = null; m.CollectionId = null; }
+lock (s3.Sync) CollectionBuilder.Rebuild(s3.Data);
+await s3.ScanAsync();
+Check(s3.GetCollections().FirstOrDefault(c => c.Name == "Saga Fronteira")?.Movies.Count == 3, "biblioteca antiga relida e separada ao reescanear");
+s3.StopWatching();
+
+Console.WriteLine("== Identificação automática (TMDB + IA, servidores simulados) ==");
+var api = new FakeApi(File.ReadAllBytes(Path.Combine(root, "cover.jpg")));
+TmdbClient.ApiBase = api.Base + "/3";
+TmdbClient.ImageBase = api.Base + "/t/p/";
+var work4 = Path.Combine(work, "ident");
+var lib4 = Path.Combine(work4, "Filmes");
+var plain = Path.Combine(root, "serve", "generico.mp4");
+void Put(string rel) { var p = Path.Combine(lib4, rel); Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.Copy(plain, p); }
+Put("Matrix (1999).mp4");
+Put("Shrek 2.mp4");
+Put(@"Disney anos 90\O Rei Leao.mp4");
+Put("hp.pdf.2001.1080p.WEB-DL.mp4");
+Put(@"Harry Potter e a Camara Secreta (2002)\VID_0001.mp4");
+Put("VID_20260101_120000.mp4");
+AppPaths.Init(Path.Combine(work4, "data")); AiClient.ResetCache();
+var s4 = new LibraryService(); s4.Load();
+s4.Settings.LibraryFolders.Add(lib4);
+s4.Settings.TmdbApiKey = "chave-tmdb-de-teste";
+await s4.ScanAsync();
+void Dump4()
+{
+    foreach (var m in s4.GetMovies().OrderBy(m => m.FilePath))
+        Console.WriteLine($"    - {Path.GetRelativePath(lib4, m.FilePath),-48} '{m.Title}' {m.Year} tmdb={m.TmdbId} via={m.IdentifyMethod} revisar={m.NeedsReview} nãoid={m.Unidentified} col={s4.CollectionOf(m)?.Name ?? "-"}");
+}
+Dump4();
+Movie M4(string rel) => s4.FindByPath(Path.Combine(lib4, rel))!;
+var matrix = M4("Matrix (1999).mp4");
+Check(matrix.TmdbId == 603 && matrix.Title == "Matrix" && matrix.Year == 1999 && matrix.IdentifyMethod == "tmdb", "nome limpo identificado sozinho no TMDB");
+Check(matrix.Genre == "Ação, Ficção científica" && matrix.Synopsis == "Sinopse de Matrix" && matrix.PosterPath != null && File.Exists(matrix.PosterPath), "gênero, sinopse e pôster do TMDB");
+Check(api.SearchCalls > 0, "TMDB respondeu 429 uma vez e o app tentou de novo");
+using (var tf = TagLib.File.Create(matrix.FilePath))
+{
+    var ap = (TagLib.Mpeg4.AppleTag)tf.GetTag(TagLib.TagTypes.Apple, false);
+    Check(tf.Tag.Title == "Matrix" && tf.Tag.Year == 1999 && ap.GetDashBox("com.cinemateca", "tmdb_id") == "603" && tf.Tag.Pictures.Length == 1, "informações e capa gravadas dentro do MP4");
+}
+Check(matrix.TagsWrittenFor == 603 && matrix.FileModifiedUtc == new FileInfo(matrix.FilePath).LastWriteTimeUtc, "gravação no arquivo registrada (sem reprocessar)");
+Check(M4("Shrek 2.mp4").TmdbId == 809, "\"Shrek 2\" não é confundido com \"Shrek\"");
+var leao = M4(@"Disney anos 90\O Rei Leao.mp4");
+Check(leao.TmdbId == null && leao.NeedsReview && leao.Title == "O Rei Leao", "dois filmes iguais (1994/2019) sem IA: fica para conferir, nada inventado");
+var hpMessy = M4("hp.pdf.2001.1080p.WEB-DL.mp4");
+Check(hpMessy.TmdbId == null, "nome bagunçado sem IA não é identificado");
+var hpOrigTitle = hpMessy.Title; var hpOrigYear = hpMessy.Year;
+Check(M4(@"Harry Potter e a Camara Secreta (2002)\VID_0001.mp4").TmdbId == 672, "arquivo genérico identificado pelo nome da pasta");
+Check(M4("VID_20260101_120000.mp4").Unidentified, "arquivo genérico sem pasta útil continua em Não identificados");
+int searchesBefore = api.SearchCalls;
+Check(await s4.ScanAsync() == 0 && api.SearchCalls == searchesBefore, "reescanear não busca de novo nem reprocessa");
+
+// liga a IA
+var ai = new AiClient(api.Base + "/v1", "chave-errada", "modelo-free");
+Check((await ai.TestAsync())?.Contains("recusada") == true, "IA com chave errada avisa");
+Check(await new AiClient(api.Base + "/v1", api.ValidAiKey, "modelo-free").TestAsync() == null, "teste da IA ok");
+Check((await ai.ListModelsAsync()).FirstOrDefault() is { Id: "modelo-free", Free: true }, "lista de modelos da IA (gratuitos primeiro)");
+s4.Settings.AiEnabled = true; s4.Settings.AiBaseUrl = api.Base + "/v1"; s4.Settings.AiApiKey = api.ValidAiKey; s4.Settings.AiModel = "modelo-free";
+await s4.EnrichAllAsync(onlyMissing: true);
+Dump4();
+Check(hpMessy.TmdbId == 671 && hpMessy.Title == "Harry Potter e a Pedra Filosofal" && hpMessy.IdentifyMethod == "ia+tmdb", "IA interpretou o nome bagunçado e o TMDB confirmou");
+Check(leao.TmdbId == 8587 && leao.Year == 1994 && leao.IdentifyMethod == "ia-escolha" && !leao.NeedsReview, "IA desempatou O Rei Leão (1994) pela pasta");
+Check(!api.AiPrompts.Any(p => p.Contains("VID_20260101")), "IA não é consultada para nome 100% genérico (não chuta)");
+var hpCol = s4.GetCollections().FirstOrDefault(c => c.Movies.Any(m => m.TmdbId == 671));
+Check(hpCol?.Movies.Select(m => m.TmdbId).SequenceEqual(new int?[] { 671, 672 }) == true, $"os dois Harry Potter na mesma coleção, em ordem ({hpCol?.Name})");
+int aiBefore = api.AiCalls;
+hpMessy.TmdbId = null; hpMessy.TmdbChecked = false; hpMessy.Title = hpOrigTitle; hpMessy.Year = hpOrigYear; hpMessy.TitleSource = "filename";
+await s4.EnrichFromTmdbAsync(hpMessy);
+Check(api.AiCalls == aiBefore && hpMessy.TmdbId == 671, "respostas da IA ficam em cache (não gasta o limite de novo)");
+
+// escolha manual na janela "Identificar"
+var cands = await s4.SearchTmdbAsync("O Rei Leão", null);
+Check(cands.Count == 2, "busca manual mostra os candidatos");
+Check(await s4.IdentifyManuallyAsync(leao, 420818) && leao.Year == 2019 && leao.TmdbLocked && leao.IdentifyMethod == "manual", "escolha manual aplicada");
+await s4.EnrichAllAsync(onlyMissing: false);
+Check(leao.TmdbId == 420818, "identificar todos de novo não desfaz a escolha manual");
+using (var tf = TagLib.File.Create(leao.FilePath))
+    Check(((TagLib.Mpeg4.AppleTag)tf.GetTag(TagLib.TagTypes.Apple, false)).GetDashBox("com.cinemateca", "tmdb_id") == "420818", "escolha manual gravada no arquivo");
+
+// outro computador, sem chave do TMDB: a identificação vem do próprio arquivo
+var work5 = Path.Combine(work, "outro_pc");
+Directory.CreateDirectory(Path.Combine(work5, "Filmes"));
+File.Copy(matrix.FilePath, Path.Combine(work5, "Filmes", "qualquer_nome.mp4"));
+AppPaths.Init(Path.Combine(work5, "data")); AiClient.ResetCache();
+var s5 = new LibraryService(); s5.Load(); s5.Settings.LibraryFolders.Add(Path.Combine(work5, "Filmes"));
+await s5.ScanAsync();
+var mx = s5.GetMovies().Single();
+Check(mx.Title == "Matrix" && mx.Year == 1999 && mx.TmdbId == 603 && mx.PosterPath != null && mx.Synopsis == "Sinopse de Matrix", "arquivo levado para outro PC continua identificado, sem internet");
+
+// JSON de IA com texto em volta
+Check(AiClient.Json("Aqui está:\n```json\n{\"a\": \"x}\", \"b\": 2}\n``` fim")?.GetProperty("b").GetInt32() == 2, "lê JSON da IA mesmo com texto em volta");
+
 Console.WriteLine();
 Console.WriteLine($"RESULTADO: {passes} ok, {fails} falhas");
-svc.StopWatching();
 return fails == 0 ? 0 : 1;
 
 static void CopyDir(string src, string dst)

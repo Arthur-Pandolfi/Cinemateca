@@ -34,6 +34,17 @@ public partial class MovieDetailsView : UserControl, IRefreshable
         UnknownBar.IsOpen = m.Unidentified;
         UnknownBar.Visibility = m.Unidentified ? Visibility.Visible : Visibility.Collapsed;
         FileText.Text = $"{m.FilePath}";
+        ReviewBar.IsOpen = m.NeedsReview && !m.Unidentified;
+        ReviewBar.Visibility = ReviewBar.IsOpen ? Visibility.Visible : Visibility.Collapsed;
+        IdentifyButton.Appearance = m.Unidentified || m.NeedsReview ? Wpf.Ui.Controls.ControlAppearance.Primary : Wpf.Ui.Controls.ControlAppearance.Secondary;
+        SourceText.Text = m.IdentifyMethod switch
+        {
+            "manual" => "Identificado por você (TMDB)",
+            "tmdb" or "tmdb-id" => "Identificado automaticamente (TMDB)",
+            "ia+tmdb" or "ia-escolha" => "Identificado automaticamente com ajuda da IA (TMDB)",
+            _ => ""
+        };
+        SourceText.Visibility = SourceText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         PlayButton.Content = m.CanResume ? m.ResumeText : (m.Watched ? "Assistir de novo" : "Assistir");
         RestartButton.Visibility = m.CanResume ? Visibility.Visible : Visibility.Collapsed;
         Progress.Value = m.Progress;
@@ -56,6 +67,12 @@ public partial class MovieDetailsView : UserControl, IRefreshable
     void Play_Click(object sender, RoutedEventArgs e) => App.PlayMovie(_m, _m.CanResume ? _m.PositionSeconds : 0);
     void Restart_Click(object sender, RoutedEventArgs e) => App.PlayMovie(_m, 0);
     void Edit_Click(object sender, RoutedEventArgs e) { App.EditMovie(_m); Refresh(); }
+    void Identify_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new IdentifyWindow(_m) { Owner = Window.GetWindow(this) };
+        dlg.ShowDialog();
+        Refresh();
+    }
     void Cover_Click(object sender, RoutedEventArgs e) { App.ChangeMovieCover(_m); Refresh(); }
     void Folder_Click(object sender, RoutedEventArgs e) => App.ShowInFolder(_m.FilePath);
     void Collection_Click(object sender, RoutedEventArgs e) { if (_col != null) App.Shell.OpenCollection(_col); }

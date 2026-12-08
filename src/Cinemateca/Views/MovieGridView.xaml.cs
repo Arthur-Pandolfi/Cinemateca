@@ -36,8 +36,8 @@ public partial class MovieGridView : UserControl, IRefreshable
                 break;
             case Mode.Unidentified:
                 Header.Text = "Não identificados";
-                list = movies.Where(m => m.Unidentified);
-                Sub.Text = "Vídeos sem título nos metadados e com nome de arquivo genérico. Clique com o botão direito (ou abra o filme) e escolha \"Editar informações\" para definir o título.";
+                list = movies.Where(m => m.Unidentified || m.NeedsReview);
+                Sub.Text = "Vídeos sem título reconhecido e filmes cuja identificação automática ficou em dúvida. Abra o filme e clique em \"Identificar\" para escolher o certo, ou em \"Editar informações\" para digitar.";
                 break;
             case Mode.Search:
                 Header.Text = $"Resultados para \"{_query}\"";

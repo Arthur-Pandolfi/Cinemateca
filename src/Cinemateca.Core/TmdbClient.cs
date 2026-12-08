@@ -3,71 +3,142 @@ using System.Text.Json;
 
 namespace Cinemateca.Core;
 
-/// <summary>Cliente opcional do TMDB (só usado se houver chave nas configurações).</summary>
+/// <summary>Cliente do TMDB (só usado se houver chave nas configurações).</summary>
 public class TmdbClient
 {
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
+    /// <summary>Endereços da API (trocados nos testes).</summary>
+    public static string ApiBase = Environment.GetEnvironmentVariable("CINEMATECA_TMDB_API") ?? "https://api.themoviedb.org/3";
+    public static string ImageBase = Environment.GetEnvironmentVariable("CINEMATECA_TMDB_IMG") ?? "https://image.tmdb.org/t/p/";
+
     readonly string _key;
     public TmdbClient(string key) { _key = key.Trim(); }
 
-    public record Result(int Id, string Title, string? OriginalTitle, int? Year, string? Overview, string? PosterUrl, int? CollectionId, string? CollectionName, string? CollectionPosterUrl);
+    /// <summary>Resultado da busca (leve, sem detalhes).</summary>
+    public record Candidate(int Id, string Title, string? OriginalTitle, int? Year, string? Overview, string? PosterPath, double Popularity)
+    {
+        public string? PosterUrl => PosterPath != null ? ImageBase + "w342" + PosterPath : null;
+        public string Label => Title + (Year != null ? $" ({Year})" : "");
+    }
+
+    /// <summary>Detalhes completos de um filme.</summary>
+    public record Result(int Id, string Title, string? OriginalTitle, int? Year, string? Overview, string? PosterUrl,
+                         int? CollectionId, string? CollectionName, string? CollectionPosterUrl, int Runtime, List<string> Genres);
 
     async Task<JsonDocument?> Get(string path)
     {
-        var url = "https://api.themoviedb.org/3" + path;
+        var url = ApiBase + path;
         var req = new HttpRequestMessage(HttpMethod.Get, url);
         if (_key.Length > 40) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _key);
         else req.RequestUri = new Uri(url + (url.Contains('?') ? "&" : "?") + "api_key=" + Uri.EscapeDataString(_key));
-        using var resp = await Http.SendAsync(req);
-        if (!resp.IsSuccessStatusCode) { AppPaths.Log($"TMDB {(int)resp.StatusCode} em {path.Split('?')[0]}"); return null; }
-        return JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        for (int attempt = 0; ; attempt++)
+        {
+            using var resp = await Http.SendAsync(Clone(req));
+            // limite de requisições: espera e tenta de novo
+            if ((int)resp.StatusCode == 429 && attempt < 3)
+            {
+                var wait = resp.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(2 * (attempt + 1));
+                await Task.Delay(wait);
+                continue;
+            }
+            if (!resp.IsSuccessStatusCode) { AppPaths.Log($"TMDB {(int)resp.StatusCode} em {path.Split('?')[0]}"); return null; }
+            return JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        }
     }
+
+    static HttpRequestMessage Clone(HttpRequestMessage r)
+    {
+        var c = new HttpRequestMessage(r.Method, r.RequestUri);
+        foreach (var h in r.Headers) c.Headers.TryAddWithoutValidation(h.Key, h.Value);
+        return c;
+    }
+
+    static string? Str(JsonElement el, string n) => el.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+    static int? YearOf(string? date) => date is { Length: >= 4 } && int.TryParse(date[..4], out var y) ? y : null;
 
     public async Task<bool> TestAsync() { using var d = await Get("/configuration"); return d != null; }
 
-    public async Task<Result?> FindAsync(string title, int? year)
+    /// <summary>Busca candidatos pelo título (com e sem ano).</summary>
+    public async Task<List<Candidate>> SearchAsync(string title, int? year)
     {
-        var q = $"/search/movie?language=pt-BR&include_adult=false&query={Uri.EscapeDataString(title)}" + (year != null ? $"&year={year}" : "");
-        using var doc = await Get(q);
-        if (doc == null) return null;
-        var results = doc.RootElement.GetProperty("results");
-        if (results.GetArrayLength() == 0)
+        var list = new List<Candidate>();
+        if (string.IsNullOrWhiteSpace(title)) return list;
+        async Task Run(int? y)
         {
-            if (year == null) return null;
-            return await FindAsync(title, null);
+            var q = $"/search/movie?language=pt-BR&include_adult=false&query={Uri.EscapeDataString(title.Trim())}" + (y != null ? $"&year={y}" : "");
+            using var doc = await Get(q);
+            if (doc == null || !doc.RootElement.TryGetProperty("results", out var results)) return;
+            foreach (var r in results.EnumerateArray().Take(10))
+            {
+                int id = r.GetProperty("id").GetInt32();
+                if (list.Any(c => c.Id == id)) continue;
+                list.Add(new Candidate(id, Str(r, "title") ?? "", Str(r, "original_title"), YearOf(Str(r, "release_date")), Str(r, "overview"),
+                    Str(r, "poster_path"), r.TryGetProperty("popularity", out var p) && p.ValueKind == JsonValueKind.Number ? p.GetDouble() : 0));
+            }
         }
-        // escolhe o mais parecido
-        var nt = TextUtil.Normalize(title);
-        JsonElement best = results[0]; double bestScore = -1;
-        foreach (var r in results.EnumerateArray().Take(8))
-        {
-            var t = TextUtil.Normalize(r.GetProperty("title").GetString() ?? "");
-            var ot = TextUtil.Normalize(r.TryGetProperty("original_title", out var o) ? o.GetString() ?? "" : "");
-            double sc = Math.Max(TextUtil.Similarity(nt, t), TextUtil.Similarity(nt, ot));
-            if (year != null && r.TryGetProperty("release_date", out var rd) && rd.GetString() is { Length: >= 4 } ds && ds.StartsWith(year.ToString()!)) sc += 0.3;
-            if (sc > bestScore) { bestScore = sc; best = r; }
-        }
-        int id = best.GetProperty("id").GetInt32();
+        if (year != null) await Run(year);
+        // sem ano também: o ano do arquivo pode estar errado (ano do lançamento no Brasil, do DVD...)
+        if (list.Count < 3) await Run(null);
+        return list;
+    }
+
+    public async Task<Result?> DetailsAsync(int id)
+    {
         using var det = await Get($"/movie/{id}?language=pt-BR");
-        var e = det?.RootElement ?? best;
-        string? Str(JsonElement el, string n) => el.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-        int? yr = Str(e, "release_date") is { Length: >= 4 } rds && int.TryParse(rds[..4], out var yy) ? yy : null;
+        if (det == null) return null;
+        var e = det.RootElement;
         string? poster = Str(e, "poster_path");
         int? cid = null; string? cname = null; string? cposter = null;
         if (e.TryGetProperty("belongs_to_collection", out var bc) && bc.ValueKind == JsonValueKind.Object)
         {
             cid = bc.GetProperty("id").GetInt32(); cname = Str(bc, "name"); cposter = Str(bc, "poster_path");
         }
-        string Img(string p) => "https://image.tmdb.org/t/p/w500" + p;
-        return new Result(id, Str(e, "title") ?? title, Str(e, "original_title"), yr, Str(e, "overview"),
-            poster != null ? Img(poster) : null, cid, cname, cposter != null ? Img(cposter) : null);
+        var genres = new List<string>();
+        if (e.TryGetProperty("genres", out var gs) && gs.ValueKind == JsonValueKind.Array)
+            foreach (var g in gs.EnumerateArray()) if (Str(g, "name") is { } gn) genres.Add(gn);
+        int runtime = e.TryGetProperty("runtime", out var rt) && rt.ValueKind == JsonValueKind.Number ? rt.GetInt32() : 0;
+        var overview = Str(e, "overview");
+        // sem sinopse em português: tenta em inglês
+        if (string.IsNullOrWhiteSpace(overview))
+        {
+            using var en = await Get($"/movie/{id}?language=en-US");
+            if (en != null) overview = Str(en.RootElement, "overview");
+        }
+        return new Result(id, Str(e, "title") ?? "", Str(e, "original_title"), YearOf(Str(e, "release_date")), overview,
+            poster != null ? ImageBase + "w500" + poster : null, cid, cname, cposter != null ? ImageBase + "w500" + cposter : null, runtime, genres);
     }
+
+    /// <summary>Compatibilidade: melhor resultado direto.</summary>
+    public async Task<Result?> FindAsync(string title, int? year)
+    {
+        var c = await SearchAsync(title, year);
+        if (c.Count == 0) return null;
+        var best = c.OrderByDescending(x => ScoreTitle(x, title, year)).First();
+        return await DetailsAsync(best.Id);
+    }
+
+    /// <summary>Nota de 0 a ~1,3 de quanto o candidato combina com o título/ano procurados.</summary>
+    public static double ScoreTitle(Candidate c, string title, int? year)
+    {
+        var nt = Norm(title);
+        double sim = Math.Max(TextUtil.Similarity(nt, Norm(c.Title)), TextUtil.Similarity(nt, Norm(c.OriginalTitle ?? "")));
+        // "Shrek" x "Shrek 2": título contido não é o mesmo filme, a não ser que só falte subtítulo
+        if (year != null && c.Year != null)
+        {
+            int d = Math.Abs(year.Value - c.Year.Value);
+            sim += d == 0 ? 0.25 : d == 1 ? 0.12 : d <= 3 ? -0.05 : -0.3;
+        }
+        return sim;
+    }
+
+    static string Norm(string s) => TextUtil.Normalize(s.Replace(":", " ").Replace("-", " "));
 
     public static async Task<string?> DownloadImageAsync(string url, string fileNoExt)
     {
         try
         {
             var bytes = await Http.GetByteArrayAsync(url);
+            if (bytes.Length < 100) return null;
             var p = fileNoExt + Path.GetExtension(new Uri(url).AbsolutePath);
             await File.WriteAllBytesAsync(p, bytes);
             return p;

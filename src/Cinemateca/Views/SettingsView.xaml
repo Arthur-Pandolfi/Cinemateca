@@ -31,6 +31,20 @@
                 </StackPanel>
             </ui:Card>
 
+            <TextBlock Text="Separar arquivos por coleção" Style="{StaticResource SectionTitle}" />
+            <ui:Card Padding="18">
+                <StackPanel>
+                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource FaintText}" Margin="0,0,0,10"
+                               Text="O app lê os metadados de cada MP4 (título, ano, álbum/coleção, série, número da faixa/episódio e gênero) e separa os filmes em coleções automaticamente. Se quiser, ele também move os arquivos para uma subpasta com o nome da coleção (as legendas vão junto)." />
+                    <CheckBox x:Name="OrganizeCheck" Content="Mover os arquivos para uma pasta por coleção automaticamente" Checked="Organize_Changed" Unchecked="Organize_Changed" />
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <ui:Button Icon="{ui:SymbolIcon FolderArrowRight24}" Content="Organizar pastas agora" Click="OrganizeNow_Click" />
+                        <ui:Button Icon="{ui:SymbolIcon ArrowSync24}" Content="Reler metadados de todos" Margin="8,0,0,0" Click="Reread_Click" />
+                    </StackPanel>
+                    <TextBlock x:Name="OrganizeInfo" Foreground="{StaticResource FaintText}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </ui:Card>
+
             <TextBlock Text="Downloads" Style="{StaticResource SectionTitle}" />
             <ui:Card Padding="18">
                 <StackPanel>
@@ -52,16 +66,48 @@
                 </StackPanel>
             </ui:Card>
 
-            <TextBlock Text="Informações online (TMDB) — opcional" Style="{StaticResource SectionTitle}" />
+            <TextBlock Text="Identificação automática (TMDB)" Style="{StaticResource SectionTitle}" />
             <ui:Card Padding="18">
                 <StackPanel>
                     <TextBlock Foreground="{StaticResource SubtleText}" TextWrapping="Wrap"
-                               Text="O app funciona sem internet, usando metadados e nomes de arquivo. Com uma chave gratuita do TMDB (themoviedb.org → Configurações → API), ele também busca pôsteres, sinopses em português e a coleção oficial de cada filme." />
+                               Text="O app funciona sem internet, usando metadados e nomes de arquivo. Com uma chave gratuita do TMDB ele identifica cada filme sozinho e busca pôster, sinopse em português, gênero e a coleção oficial (saga). Quando não tem certeza, o filme fica marcado para você conferir com o botão &quot;Identificar&quot;." />
+                    <ui:HyperlinkButton Content="Como conseguir a chave grátis (themoviedb.org → Configurações → API)" NavigateUri="https://www.themoviedb.org/settings/api" Padding="0,4" Margin="0,6,0,0" />
                     <DockPanel Margin="0,12,0,0">
                         <ui:Button x:Name="TmdbSave" DockPanel.Dock="Right" Appearance="Primary" Content="Salvar e testar" Margin="8,0,0,0" Click="Tmdb_Click" />
                         <ui:PasswordBox x:Name="TmdbBox" PlaceholderText="Chave da API (v3) ou token de leitura (v4)" />
                     </DockPanel>
                     <TextBlock x:Name="TmdbStatus" Margin="0,8,0,0" TextWrapping="Wrap" />
+                    <CheckBox x:Name="WriteTagsCheck" Margin="0,12,0,0" Checked="WriteTags_Changed" Unchecked="WriteTags_Changed"
+                              Content="Gravar as informações dentro do arquivo MP4 (título, ano, sinopse, capa e id do TMDB)" />
+                    <TextBlock Text="(Assim o filme continua identificado se você mover o arquivo ou levar para outro computador.)" FontSize="12" Foreground="{StaticResource FaintText}" Margin="28,0,0,0" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <ui:Button x:Name="IdentifyAllButton" Icon="{ui:SymbolIcon Search24}" Content="Identificar os que faltam" Click="IdentifyMissing_Click" />
+                        <ui:Button x:Name="ReidentifyAllButton" Icon="{ui:SymbolIcon ArrowSync24}" Content="Identificar todos de novo" Margin="8,0,0,0" Click="IdentifyAll_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </ui:Card>
+
+            <TextBlock Text="IA para identificar nomes difíceis — opcional" Style="{StaticResource SectionTitle}" />
+            <ui:Card Padding="18">
+                <StackPanel>
+                    <TextBlock Foreground="{StaticResource SubtleText}" TextWrapping="Wrap"
+                               Text="Uma IA ajuda quando o nome do arquivo está bagunçado ou há vários filmes parecidos no TMDB (ex.: &quot;O Rei Leão&quot; de 1994 ou de 2019). Ela só interpreta o nome e escolhe entre os resultados: pôster, sinopse e coleção sempre vêm do TMDB. Funciona com qualquer serviço compatível com a API da OpenAI — OpenCode Zen (modelos gratuitos), OpenRouter, Groq ou uma IA local (Ollama: http://localhost:11434/v1)." />
+                    <TextBlock Text="São enviados à IA apenas o nome do arquivo, da pasta, o título detectado e a duração." FontSize="12" Foreground="{StaticResource FaintText}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                    <CheckBox x:Name="AiCheck" Content="Usar IA para ajudar na identificação" Margin="0,12,0,0" Checked="AiCheck_Changed" Unchecked="AiCheck_Changed" />
+                    <TextBlock Text="Endereço da API" FontWeight="SemiBold" Margin="0,12,0,6" />
+                    <ui:TextBox x:Name="AiUrlBox" PlaceholderText="https://opencode.ai/zen/v1" />
+                    <TextBlock Text="Chave da API" FontWeight="SemiBold" Margin="0,12,0,6" />
+                    <ui:PasswordBox x:Name="AiKeyBox" PlaceholderText="Chave do serviço (deixe vazio para IA local)" />
+                    <TextBlock Text="Modelo" FontWeight="SemiBold" Margin="0,12,0,6" />
+                    <DockPanel>
+                        <ui:Button x:Name="AiModelsButton" DockPanel.Dock="Right" Content="Carregar modelos" Margin="8,0,0,0" Click="AiModels_Click" />
+                        <ComboBox x:Name="AiModelBox" IsEditable="True" />
+                    </DockPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <ui:Button x:Name="AiSaveButton" Appearance="Primary" Content="Salvar e testar" Click="AiSave_Click" />
+                        <ui:HyperlinkButton Content="Pegar chave do OpenCode Zen" NavigateUri="https://opencode.ai/zen" Margin="8,0,0,0" />
+                    </StackPanel>
+                    <TextBlock x:Name="AiStatus" Margin="0,8,0,0" TextWrapping="Wrap" />
                 </StackPanel>
             </ui:Card>
 

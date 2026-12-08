@@ -99,9 +99,12 @@ public static class CollectionBuilder
     {
         var list = movies.ToList();
         bool allYears = list.All(m => m.Year != null);
+        // quando a ordem vem dos metadados (faixa/episódio), quem não tem número vai para o fim
+        bool metaSeq = list.Any(m => m.MetaSequence != null);
+        int Seq(Movie m) => m.SequenceNumber ?? (metaSeq ? 999 : 1);
         if (allYears)
-            return list.OrderBy(m => m.Year).ThenBy(m => m.SequenceNumber ?? 1).ThenBy(m => m.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
-        return list.OrderBy(m => m.SequenceNumber ?? 1).ThenBy(m => m.Year ?? 9999).ThenBy(m => m.Title.Length)
+            return list.OrderBy(m => m.Year).ThenBy(Seq).ThenBy(m => m.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+        return list.OrderBy(Seq).ThenBy(m => m.Year ?? 9999).ThenBy(m => m.Title.Length)
                    .ThenBy(m => m.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 

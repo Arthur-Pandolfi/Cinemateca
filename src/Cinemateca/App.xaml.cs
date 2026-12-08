@@ -19,11 +19,20 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        // instância única: a segunda abertura só traz a janela para frente
-        _mutex = new Mutex(true, "Cinemateca_Instancia_Unica", out bool first);
-        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Cinemateca_Mostrar");
-        if (!first) { _showEvent.Set(); Shutdown(); return; }
-        new Thread(() => { while (_showEvent.WaitOne()) Dispatcher.BeginInvoke(() => Shell?.ShowFromTray()); }) { IsBackground = true }.Start();
+        // instância única (por pasta de dados): a segunda abertura só traz a janela para frente
+        AppPaths.Init(null);
+        var custom = Environment.GetEnvironmentVariable("CINEMATECA_DATA");
+        var suffix = string.IsNullOrEmpty(custom) ? "" : "_" + StableHash(Path.GetFullPath(custom).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant());
+        _mutex = new Mutex(true, "Cinemateca_Instancia_Unica" + suffix, out bool first);
+        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Cinemateca_Mostrar" + suffix);
+        var fileArg = e.Args.FirstOrDefault(a => !a.StartsWith("--") && File.Exists(a) && LibraryService.IsVideo(a));
+        if (!first)
+        {
+            // "Abrir com": entrega o arquivo para a instância que já está aberta
+            if (fileArg != null) try { File.WriteAllText(OpenRequestFile, Path.GetFullPath(fileArg)); } catch { }
+            _showEvent.Set(); Shutdown(); return;
+        }
+        new Thread(() => { while (_showEvent.WaitOne()) Dispatcher.BeginInvoke(() => { Shell?.ShowFromTray(); HandleOpenRequest(); }); }) { IsBackground = true }.Start();
 
         DispatcherUnhandledException += (_, ex) =>
         {
@@ -34,7 +43,6 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, ex) => AppPaths.Log("Erro fatal: " + ex.ExceptionObject);
         TaskScheduler.UnobservedTaskException += (_, ex) => { AppPaths.Log("Tarefa: " + ex.Exception); ex.SetObserved(); };
 
-        AppPaths.Init(null);
         Library = new LibraryService();
         Library.Load();
         Downloads = new DownloadManager(() => Library.Settings.MaxParallelDownloads, a => Dispatcher.Invoke(a));
@@ -47,6 +55,7 @@ public partial class App : Application
         Tray = new TrayIcon();
         bool startHidden = e.Args.Contains("--bandeja");
         if (!startHidden) win.Show();
+        if (fileArg != null) Dispatcher.BeginInvoke(() => PlayFile(fileArg), DispatcherPriority.ApplicationIdle);
 
         // inicializa o LibVLC em segundo plano e varre as pastas
         Task.Run(() => { try { _ = Vlc.Lib; } catch (Exception ex) { AppPaths.Log("LibVLC: " + ex); } });
@@ -144,6 +153,36 @@ public partial class App : Application
             start = r == Wpf.Ui.Controls.MessageBoxResult.Primary ? m.PositionSeconds : 0;
         }
         PlayMovie(m, start);
+    }
+
+    static string StableHash(string s)
+    {
+        uint h = 2166136261;
+        foreach (var c in s) { h ^= c; h *= 16777619; }
+        return h.ToString("x8");
+    }
+
+    static string OpenRequestFile => Path.Combine(AppPaths.DataDir, "abrir.txt");
+
+    static void HandleOpenRequest()
+    {
+        try
+        {
+            if (!File.Exists(OpenRequestFile)) return;
+            var path = File.ReadAllText(OpenRequestFile).Trim();
+            File.Delete(OpenRequestFile);
+            if (File.Exists(path)) PlayFile(path);
+        }
+        catch (Exception ex) { AppPaths.Log("Abrir arquivo: " + ex.Message); }
+    }
+
+    /// <summary>Toca um arquivo passado pelo Windows ("Abrir com"), esteja ou não na biblioteca.</summary>
+    public static void PlayFile(string path)
+    {
+        var m = Library.FindByPath(path);
+        if (m != null) { _ = PlayWithResumePrompt(m); return; }
+        var p = TitleParser.Parse(path);
+        PlayMovie(new Movie { FilePath = path, Title = p.IsGeneric ? Path.GetFileNameWithoutExtension(path) : p.Title, Year = p.Year }, 0);
     }
 
     public static void PlayMovie(Movie m, double startSeconds)

@@ -19,6 +19,8 @@ public class FileMetadata
     public bool CollectionFromAlbum => CollectionCandidates.Count > 0 && Album != null && TextUtil.Normalize(CollectionCandidates[0]) == TextUtil.Normalize(Album);
     public int? Sequence;
     public string? Genre;
+    public int? TmdbId, TmdbCollectionId;
+    public string? TmdbCollectionName;
 }
 
 public static class MetadataReader
@@ -45,6 +47,10 @@ public static class MetadataReader
                 foreach (var name in new[] { "collection", "COLLECTION", "Collection", "saga", "SAGA", "franchise", "FRANCHISE" })
                     AddCandidate(md, SafeGet(() => apple.GetDashBox("com.apple.iTunes", name)));
                 AddCandidate(md, SafeGet(() => apple.GetText(TagLib.ByteVector.FromString("tvsh", TagLib.StringType.Latin1))?.FirstOrDefault()));
+                // identificação gravada pelo próprio app
+                if (int.TryParse(SafeGet(() => apple.GetDashBox("com.cinemateca", "tmdb_id")), out var tid) && tid > 0) md.TmdbId = tid;
+                if (int.TryParse(SafeGet(() => apple.GetDashBox("com.cinemateca", "tmdb_collection_id")), out var tcid) && tcid > 0) md.TmdbCollectionId = tcid;
+                md.TmdbCollectionName = SafeGet(() => apple.GetDashBox("com.cinemateca", "tmdb_collection"));
                 var ep = SafeGet(() => apple.DataBoxes(TagLib.ByteVector.FromString("tves", TagLib.StringType.Latin1)).FirstOrDefault()?.Data);
                 if (ep is { Count: >= 1 }) { var n = 0; foreach (var b in ep) n = (n << 8) | b; if (n > 0 && n < 1000) md.Sequence ??= n; }
             }
@@ -127,6 +133,39 @@ public static class MetadataReader
     static T? SafeGet<T>(Func<T?> f) { try { return f(); } catch { return default; } }
 
     static string? FirstNonEmpty(params string?[] s) => s.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim();
+
+    public static bool CanWriteTags(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() is ".mp4" or ".m4v" or ".mov";
+
+    /// <summary>Grava as informações identificadas dentro do arquivo (MP4/M4V/MOV).</summary>
+    public static bool WriteMovieTags(Movie m, string? coverPath)
+    {
+        if (!CanWriteTags(m.FilePath) || !File.Exists(m.FilePath)) return false;
+        try
+        {
+            using var f = TagLib.File.Create(m.FilePath);
+            var tag = f.Tag;
+            tag.Title = m.Title;
+            if (m.Year != null) tag.Year = (uint)m.Year.Value;
+            if (!string.IsNullOrWhiteSpace(m.Synopsis)) { tag.Description = m.Synopsis; tag.Comment = m.Synopsis; }
+            if (!string.IsNullOrWhiteSpace(m.Genre)) tag.Genres = m.Genre!.Split(',').Select(g => g.Trim()).Where(g => g.Length > 0).ToArray();
+            if (coverPath != null && File.Exists(coverPath))
+            {
+                var bytes = File.ReadAllBytes(coverPath);
+                var mime = coverPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
+                tag.Pictures = new TagLib.IPicture[] { new TagLib.Picture(new TagLib.ByteVector(bytes)) { Type = TagLib.PictureType.FrontCover, MimeType = mime } };
+            }
+            if (f.GetTag(TagLib.TagTypes.Apple, true) is TagLib.Mpeg4.AppleTag apple)
+            {
+                if (m.TmdbId != null) apple.SetDashBox("com.cinemateca", "tmdb_id", m.TmdbId.Value.ToString());
+                apple.SetDashBox("com.cinemateca", "tmdb_collection_id", m.TmdbCollectionId?.ToString() ?? "");
+                apple.SetDashBox("com.cinemateca", "tmdb_collection", m.TmdbCollectionName ?? "");
+            }
+            f.Save();
+            return true;
+        }
+        catch (Exception ex) { AppPaths.Log($"Não foi possível gravar informações em {m.FilePath}: {ex.Message}"); return false; }
+    }
 
     /// <summary>Grava título/ano no arquivo (usado pelo baixador).</summary>
     public static bool WriteTitle(string path, string title, int? year, string? mime = null)

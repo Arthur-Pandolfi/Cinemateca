@@ -19,6 +19,18 @@
             <local:NullToVis x:Key="NotNullVis" Invert="True" />
             <local:ProgressToWidth x:Key="ProgW" />
 
+            <!-- botões principais e links brancos (texto escuro) -->
+            <SolidColorBrush x:Key="AccentButtonBackground" Color="#FFFFFFFF" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#FFE6E6E6" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#FFCCCCCC" />
+            <SolidColorBrush x:Key="AccentButtonBorderBrushPressed" Color="Transparent" />
+            <SolidColorBrush x:Key="AccentButtonForeground" Color="#FF111111" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FF111111" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FF333333" />
+            <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="#FFFFFFFF" />
+            <SolidColorBrush x:Key="HyperlinkButtonForegroundPointerOver" Color="#E6FFFFFF" />
+            <SolidColorBrush x:Key="HyperlinkButtonForegroundPressed" Color="#B3FFFFFF" />
+
             <Color x:Key="AccentRed">#FFE5484D</Color>
             <SolidColorBrush x:Key="Accent" Color="#FFE5484D" />
             <SolidColorBrush x:Key="CardBg" Color="#26FFFFFF" />

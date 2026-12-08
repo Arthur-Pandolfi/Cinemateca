@@ -44,7 +44,9 @@
                         <TextBlock x:Name="OriginalText" Foreground="{StaticResource FaintText}" Margin="0,2,0,0" />
                         <TextBlock x:Name="InfoText" Foreground="{StaticResource SubtleText}" Margin="0,8,0,0" FontSize="14" />
                         <ui:InfoBar x:Name="UnknownBar" Title="Vídeo não identificado" IsOpen="False" IsClosable="False" Severity="Warning" Margin="0,14,0,0"
-                                    Message="Não foi possível descobrir o título pelos metadados nem pelo nome do arquivo. Use &quot;Editar informações&quot; para definir." />
+                                    Message="Não foi possível descobrir o título pelos metadados nem pelo nome do arquivo. Use &quot;Identificar&quot; para buscar o filme ou &quot;Editar informações&quot; para digitar." />
+                        <ui:InfoBar x:Name="ReviewBar" Title="Confira a identificação" IsOpen="False" IsClosable="False" Severity="Informational" Margin="0,14,0,0"
+                                    Message="Encontramos filmes parecidos, mas nenhum com certeza. Clique em &quot;Identificar&quot; e escolha o certo." />
                         <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
                             <ui:Button x:Name="PlayButton" Appearance="Primary" Icon="{ui:SymbolIcon Play24, Filled=True}" Content="Assistir" Padding="20,10" FontSize="15" Click="Play_Click" />
                             <ui:Button x:Name="RestartButton" Icon="{ui:SymbolIcon ArrowCounterclockwise24}" Content="Do início" Padding="16,10" Margin="10,0,0,0" Click="Restart_Click" />
@@ -52,12 +54,14 @@
                         <ProgressBar x:Name="Progress" Height="4" Maximum="1" Width="300" HorizontalAlignment="Left" Margin="0,12,0,0" />
                         <TextBlock x:Name="SynopsisText" TextWrapping="Wrap" FontSize="15" LineHeight="23" Margin="0,20,0,0" MaxWidth="820" HorizontalAlignment="Left" />
                         <WrapPanel Margin="0,20,0,0">
+                            <ui:Button x:Name="IdentifyButton" Icon="{ui:SymbolIcon Search24}" Content="Identificar" Click="Identify_Click" Margin="0,0,8,8" />
                             <ui:Button Icon="{ui:SymbolIcon Edit24}" Content="Editar informações / coleção" Click="Edit_Click" Margin="0,0,8,8" />
                             <ui:Button Icon="{ui:SymbolIcon Image24}" Content="Trocar capa" Click="Cover_Click" Margin="0,0,8,8" />
                             <ui:Button Icon="{ui:SymbolIcon ArrowClockwise24}" Content="Reanalisar arquivo" Click="Reanalyze_Click" Margin="0,0,8,8" />
                             <ui:Button Icon="{ui:SymbolIcon FolderOpen24}" Content="Mostrar na pasta" Click="Folder_Click" Margin="0,0,8,8" />
                         </WrapPanel>
                         <TextBlock x:Name="FileText" Foreground="{StaticResource FaintText}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        <TextBlock x:Name="SourceText" Foreground="{StaticResource FaintText}" FontSize="12" Margin="0,2,0,0" />
                     </StackPanel>
                 </Grid>
             </Grid>

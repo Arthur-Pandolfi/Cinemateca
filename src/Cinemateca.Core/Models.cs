@@ -42,6 +42,14 @@ public class Movie
     public int? TmdbCollectionId { get; set; }
     public string? TmdbCollectionName { get; set; }
     public bool TmdbChecked { get; set; }
+    /// <summary>Escolhido manualmente pelo usuário em "Identificar": a busca automática não mexe mais.</summary>
+    public bool TmdbLocked { get; set; }
+    /// <summary>Busca automática achou candidatos, mas nenhum com certeza suficiente.</summary>
+    public bool NeedsReview { get; set; }
+    /// <summary>tmdb | ia+tmdb | ia-escolha | tmdb-id | manual</summary>
+    public string? IdentifyMethod { get; set; }
+    /// <summary>Id do TMDB cujas informações já foram gravadas no arquivo.</summary>
+    public int? TagsWrittenFor { get; set; }
 
     /// <summary>Coleção/saga lida dos metadados do arquivo (álbum, série, agrupamento ou tag "collection").</summary>
     public string? MetaCollection { get; set; }
@@ -49,6 +57,9 @@ public class Movie
     public bool MetaCollectionIsAlbum { get; set; }
     public int? MetaSequence { get; set; }
     public string? Genre { get; set; }
+    /// <summary>Versão da leitura de metadados aplicada (para reler arquivos antigos após atualizações).</summary>
+    public int MetaVersion { get; set; }
+    public const int CurrentMetaVersion = 3;
 
     [JsonIgnore] public string? DisplayImage => FirstExisting(PosterPath, ThumbnailPath);
     [JsonIgnore] public string? WideImage => FirstExisting(ThumbnailPath, PosterPath);
@@ -128,6 +139,12 @@ public class AppSettings
     public bool TrayHintShown { get; set; }
     /// <summary>Move os arquivos para uma subpasta com o nome da coleção.</summary>
     public bool OrganizeFiles { get; set; }
+    /// <summary>Grava título, ano, sinopse, gênero, capa e id do TMDB dentro do MP4 depois de identificar.</summary>
+    public bool WriteTagsToFile { get; set; } = true;
+    public bool AiEnabled { get; set; }
+    public string? AiBaseUrl { get; set; }
+    public string? AiApiKey { get; set; }
+    public string? AiModel { get; set; }
 }
 
 public static class Format

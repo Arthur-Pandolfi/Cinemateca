@@ -102,7 +102,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     void UpdateUnknownCount()
     {
-        int n = App.Library.GetMovies().Count(m => m.Unidentified);
+        int n = App.Library.GetMovies().Count(m => m.Unidentified || m.NeedsReview);
         UnknownNavText.Text = n > 0 ? $"Não identificados ({n})" : "Não identificados";
     }
 

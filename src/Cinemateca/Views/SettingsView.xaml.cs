@@ -30,6 +30,14 @@ public partial class SettingsView : UserControl, IRefreshable
         if (string.IsNullOrEmpty(TmdbBox.Password)) TmdbBox.Password = s.TmdbApiKey ?? "";
         TrayCheck.IsChecked = s.MinimizeToTray;
         NextCheck.IsChecked = s.AutoPlayNext;
+        OrganizeCheck.IsChecked = s.OrganizeFiles;
+        WriteTagsCheck.IsChecked = s.WriteTagsToFile;
+        AiCheck.IsChecked = s.AiEnabled;
+        if (string.IsNullOrEmpty(AiUrlBox.Text)) AiUrlBox.Text = s.AiBaseUrl ?? AiClient.DefaultBaseUrl;
+        if (string.IsNullOrEmpty(AiKeyBox.Password)) AiKeyBox.Password = s.AiApiKey ?? "";
+        if (string.IsNullOrEmpty(AiModelBox.Text)) AiModelBox.Text = s.AiModel ?? "";
+        bool hasKey = !string.IsNullOrWhiteSpace(s.TmdbApiKey);
+        IdentifyAllButton.IsEnabled = ReidentifyAllButton.IsEnabled = hasKey;
         _loading = false;
     }
 
@@ -72,6 +80,39 @@ public partial class SettingsView : UserControl, IRefreshable
         App.Downloads.Pump();
     }
 
+    async void Organize_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        App.Library.Settings.OrganizeFiles = OrganizeCheck.IsChecked == true;
+        App.Library.SaveSettings();
+        if (App.Library.Settings.OrganizeFiles) await RunOrganize();
+    }
+
+    async void OrganizeNow_Click(object sender, RoutedEventArgs e)
+    {
+        ((Button)sender).IsEnabled = false;
+        try { await RunOrganize(); } finally { ((Button)sender).IsEnabled = true; }
+    }
+
+    async Task RunOrganize()
+    {
+        OrganizeInfo.Text = "Organizando...";
+        var n = await App.Library.OrganizeFilesAsync();
+        OrganizeInfo.Text = n == 0 ? "Tudo já está organizado (ou os arquivos estão em uso)." : n == 1 ? "1 arquivo movido." : $"{n} arquivos movidos.";
+    }
+
+    async void Reread_Click(object sender, RoutedEventArgs e)
+    {
+        ((Button)sender).IsEnabled = false;
+        OrganizeInfo.Text = "Relendo metadados...";
+        try
+        {
+            var n = await App.Library.RereadAllAsync();
+            OrganizeInfo.Text = $"Metadados relidos de {n} arquivo(s).";
+        }
+        finally { ((Button)sender).IsEnabled = true; Refresh(); }
+    }
+
     void Behavior_Changed(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
@@ -93,7 +134,87 @@ public partial class SettingsView : UserControl, IRefreshable
         TmdbSave.IsEnabled = true;
         if (!ok) { TmdbStatus.Text = "❌ Não foi possível usar a chave (inválida ou sem internet). O app continua funcionando só com dados locais."; return; }
         TmdbStatus.Text = "✔ Chave válida! Buscando informações dos filmes em segundo plano...";
-        _ = Task.Run(App.Library.EnrichAllAsync);
+        _ = Task.Run(() => App.Library.EnrichAllAsync(onlyMissing: true));
+        IdentifyAllButton.IsEnabled = ReidentifyAllButton.IsEnabled = true;
+    }
+
+    void WriteTags_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        App.Library.Settings.WriteTagsToFile = WriteTagsCheck.IsChecked == true;
+        App.Library.SaveSettings();
+    }
+
+    void IdentifyMissing_Click(object sender, RoutedEventArgs e)
+    {
+        TmdbStatus.Text = "Identificando em segundo plano (acompanhe na barra inferior)...";
+        _ = Task.Run(() => App.Library.EnrichAllAsync(onlyMissing: true));
+    }
+
+    async void IdentifyAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (!await Dialogs.Confirm("Identificar todos de novo", "Buscar de novo as informações de todos os filmes? Os que você identificou manualmente não serão alterados.", "Identificar")) return;
+        TmdbStatus.Text = "Identificando em segundo plano (acompanhe na barra inferior)...";
+        _ = Task.Run(() => App.Library.EnrichAllAsync(onlyMissing: false));
+    }
+
+    void SaveAi()
+    {
+        var s = App.Library.Settings;
+        s.AiEnabled = AiCheck.IsChecked == true;
+        s.AiBaseUrl = string.IsNullOrWhiteSpace(AiUrlBox.Text) ? null : AiUrlBox.Text.Trim();
+        s.AiApiKey = string.IsNullOrWhiteSpace(AiKeyBox.Password) ? null : AiKeyBox.Password.Trim();
+        s.AiModel = string.IsNullOrWhiteSpace(AiModelBox.Text) ? null : AiModelBox.Text.Trim();
+        App.Library.SaveSettings();
+    }
+
+    void AiCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        SaveAi();
+        AiStatus.Text = AiCheck.IsChecked == true ? (string.IsNullOrWhiteSpace(AiModelBox.Text) ? "Escolha um modelo e clique em \"Salvar e testar\"." : "IA ativada.") : "IA desativada.";
+    }
+
+    async void AiModels_Click(object sender, RoutedEventArgs e)
+    {
+        AiModelsButton.IsEnabled = false;
+        AiStatus.Text = "Carregando modelos...";
+        try
+        {
+            var models = await new AiClient(AiUrlBox.Text, AiKeyBox.Password, "x").ListModelsAsync();
+            var cur = AiModelBox.Text;
+            AiModelBox.Items.Clear();
+            foreach (var m in models)
+            {
+                var item = new ComboBoxItem { Content = m.Free ? $"{m.Id}   (grátis)" : m.Id, Tag = m.Id };
+                TextSearch.SetText(item, m.Id);
+                AiModelBox.Items.Add(item);
+            }
+            // sem modelo escolhido: sugere o primeiro gratuito
+            AiModelBox.Text = !string.IsNullOrWhiteSpace(cur) ? cur : models.FirstOrDefault(m => m.Free)?.Id ?? "";
+            int nFree = models.Count(m => m.Free);
+            AiStatus.Text = models.Count == 0 ? "O serviço não informou a lista de modelos. Digite o nome do modelo."
+                : $"{models.Count} modelos ({nFree} grátis, no topo da lista). Escolha um e clique em \"Salvar e testar\".";
+            if (models.Count > 0) AiModelBox.IsDropDownOpen = true;
+        }
+        finally { AiModelsButton.IsEnabled = true; }
+    }
+
+    async void AiSave_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(AiModelBox.Text)) { AiStatus.Text = "Informe o modelo (use \"Carregar modelos\")."; return; }
+        _loading = true; AiCheck.IsChecked = true; _loading = false;
+        SaveAi();
+        AiSaveButton.IsEnabled = false;
+        AiStatus.Text = "Testando...";
+        try
+        {
+            var err = await new AiClient(AiUrlBox.Text, AiKeyBox.Password, AiModelBox.Text).TestAsync();
+            AiStatus.Text = err == null
+                ? "✔ IA funcionando! Ela será usada quando o TMDB não tiver certeza." + (string.IsNullOrWhiteSpace(App.Library.Settings.TmdbApiKey) ? " (Coloque também a chave do TMDB acima — a IA trabalha junto com ele.)" : "")
+                : "❌ " + err;
+        }
+        finally { AiSaveButton.IsEnabled = true; }
     }
 
     void DataFolder_Click(object sender, RoutedEventArgs e) { try { Process.Start("explorer.exe", AppPaths.DataDir); } catch { } }
