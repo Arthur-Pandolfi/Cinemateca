@@ -486,7 +486,7 @@
 
   function stopPlayer() {
     savePos();
-    playing = null;
+    playing = null; scrub = null;
     clearInterval(saveTimer); clearTimeout(stallTimer); clearTimeout(osdTimer);
     video.onloadedmetadata = video.onplaying = video.onpause = video.onwaiting = video.ontimeupdate = video.onerror = video.onended = null;
     try { video.pause(); } catch (e) { }
@@ -530,7 +530,7 @@
   }
   var lastPaused = null;
   function updateOsd() {
-    if (!playing) return;
+    if (!playing || scrub) return;
     var d = video.duration || playing.duration || 0;
     $('osd-time').innerHTML = time(video.currentTime);
     $('osd-dur').innerHTML = d ? time(d) : '';
@@ -554,8 +554,33 @@
     try { video.currentTime = Math.max(0, Math.min(d - 1, video.currentTime + delta)); } catch (e) { }
     showOsd();
   }
+  // segurar ← / → (ou retroceder/avançar) vai acumulando o salto, cada vez mais rápido;
+  // a barra mostra a prévia e o vídeo só pula ao soltar a tecla
+  var scrub = null;
+  function scrubStep(dir) {
+    var d = video.duration || playing.duration || 0;
+    if (!scrub) scrub = { t: video.currentTime, n: 0 };
+    scrub.n++;
+    var step = scrub.n < 8 ? 10 : scrub.n < 20 ? 30 : 60;
+    scrub.t = Math.max(0, Math.min(d ? d - 1 : 1e9, scrub.t + dir * step));
+    setPFocus('bar');
+    showOsd();
+    $('osd-time').innerHTML = time(scrub.t);
+    if (d) $('osd-fill').style.width = (Math.min(1, scrub.t / d) * 100) + '%';
+  }
+  function scrubEnd() {
+    if (!scrub) return;
+    var t = scrub.t; scrub = null;
+    try { video.currentTime = t; } catch (e) { }
+    showOsd();
+  }
+  document.addEventListener('keyup', function (e) {
+    var k = e.keyCode;
+    if (playing && (k === 37 || k === 39 || has(FF, k) || has(RW, k))) scrubEnd();
+  }, false);
   function playerKey(e, k) {
     e.preventDefault();
+    if (e.repeat && !failed && (k === 37 || k === 39 || has(FF, k) || has(RW, k))) { scrubStep(k === 39 || has(FF, k) ? 1 : -1); return; }
     if (has(BACK, k) || has(STOP, k)) { back(); return; }
     if (failed) return;
     if (has(PLAYPAUSE, k)) togglePlay();
@@ -590,8 +615,9 @@
   });
   $('player').onclick = function (e) {
     if (failed) { back(); return; }
-    var hidden = (' ' + $('osd').className + ' ').indexOf(' hidden ') >= 0;
-    if (hidden) showOsd(); else if (e.target === $('video') || e.target === $('osd')) hideOsd();
+    // clique em espaço livre (fora dos botões e da barra) pausa/continua
+    for (var t = e.target; t && t !== this; t = t.parentNode) if (t.tagName === 'A' || t.id === 'bar') return;
+    togglePlay();
   };
   // qualquer movimento do mouse/ponteiro do controle abre o menu (e reinicia os 5 s)
   var lastMove = '';
