@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920">
+<title>Cinemateca</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="top">
+  <div class="logo">Cinemateca</div>
+  <div id="crumb"></div>
+</header>
+
+<main id="screen-grid" class="screen">
+  <div id="grid" class="grid"></div>
+  <div id="empty" class="empty hidden">Nenhum filme na biblioteca.</div>
+</main>
+
+<main id="screen-details" class="screen hidden">
+  <div id="d-backdrop" class="backdrop"></div>
+  <div class="details">
+    <img id="d-poster" class="d-poster" alt="">
+    <div class="d-info">
+      <h1 id="d-title"></h1>
+      <div id="d-meta" class="d-meta"></div>
+      <div id="d-stars" class="stars"></div>
+      <p id="d-synopsis" class="synopsis"></p>
+      <div class="buttons">
+        <button id="b-resume" class="btn primary focusable hidden">Continuar</button>
+        <button id="b-play" class="btn primary focusable">Assistir</button>
+      </div>
+      <div id="d-warn" class="warn hidden"></div>
+    </div>
+  </div>
+</main>
+
+<div id="screen-player" class="hidden">
+  <video id="video" preload="auto"></video>
+  <div id="osd" class="osd hidden">
+    <div id="osd-title" class="osd-title"></div>
+    <div class="bar"><div id="osd-fill" class="fill"></div></div>
+    <div class="osd-row"><span id="osd-time"></span><span id="osd-state"></span><span id="osd-dur"></span></div>
+  </div>
+  <div id="spinner" class="spinner hidden"></div>
+  <div id="player-msg" class="player-msg hidden"></div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

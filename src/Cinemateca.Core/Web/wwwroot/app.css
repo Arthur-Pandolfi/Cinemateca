@@ -1,0 +1,54 @@
+html, body { margin: 0; padding: 0; background: #1c1c1c; color: #fff; font-family: "Segoe UI", Roboto, Arial, sans-serif; overflow: hidden; height: 100%; }
+* { box-sizing: border-box; }
+.hidden { display: none !important; }
+button { font-family: inherit; }
+
+header { height: 110px; padding: 32px 80px 0; display: flex; align-items: baseline; }
+.logo { font-size: 44px; font-weight: 700; color: #E5484D; letter-spacing: 1px; }
+#crumb { font-size: 36px; color: rgba(255,255,255,.75); margin-left: 32px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.screen { position: absolute; top: 110px; left: 0; right: 0; bottom: 0; overflow: hidden; }
+.grid { padding: 24px 80px 80px; display: flex; flex-wrap: wrap; position: relative; }
+.empty { font-size: 36px; color: rgba(255,255,255,.6); padding: 80px; }
+
+.card { width: 240px; margin: 0 32px 44px 0; position: relative; outline: none; }
+.card .img { width: 240px; height: 360px; border-radius: 12px; background: #2b2b2b center/cover no-repeat; border: 5px solid transparent; position: relative;
+  transition: transform .12s ease; -webkit-transition: -webkit-transform .12s ease; }
+.card .ph { position: absolute; left: 0; right: 0; top: 40%; text-align: center; padding: 0 16px; font-size: 26px; color: rgba(255,255,255,.55); }
+.card .t { font-size: 24px; margin-top: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(255,255,255,.85); }
+.card .s { font-size: 20px; color: rgba(255,255,255,.5); margin-top: 2px; white-space: nowrap; }
+.card.collection .img:before, .card.collection .img:after { content: ""; position: absolute; left: 10px; right: 10px; height: 6px; border-radius: 6px 6px 0 0; background: rgba(255,255,255,.18); top: -14px; }
+.card.collection .img:after { left: 22px; right: 22px; top: -22px; background: rgba(255,255,255,.09); }
+.badge { position: absolute; right: 10px; bottom: 10px; background: rgba(0,0,0,.8); border-radius: 8px; padding: 4px 10px; font-size: 20px; }
+.card.focus .img { border-color: #fff; transform: scale(1.08); -webkit-transform: scale(1.08); box-shadow: 0 10px 40px rgba(0,0,0,.7); }
+.card.focus .t { color: #fff; font-weight: 600; }
+
+.backdrop { position: absolute; top: -110px; left: 0; right: 0; bottom: 0; background: center/cover no-repeat; opacity: .22; }
+.details { position: relative; display: flex; padding: 30px 80px; }
+.d-poster { width: 400px; height: 600px; object-fit: cover; border-radius: 16px; background: #2b2b2b; flex-shrink: 0; }
+.d-info { margin-left: 64px; max-width: 1200px; }
+.d-info h1 { font-size: 64px; margin: 0 0 12px; line-height: 1.1; }
+.d-meta { font-size: 28px; color: rgba(255,255,255,.7); }
+.stars { font-size: 40px; color: #F5C518; margin: 14px 0; letter-spacing: 4px; }
+.stars .off { color: rgba(255,255,255,.2); }
+.synopsis { font-size: 28px; line-height: 1.45; color: rgba(255,255,255,.85); max-height: 330px; overflow: hidden; }
+.buttons { margin-top: 28px; }
+.btn { font-size: 32px; padding: 18px 48px; border-radius: 12px; border: 4px solid transparent; background: rgba(255,255,255,.14); color: #fff; margin-right: 24px; outline: none; }
+.btn.primary { background: rgba(255,255,255,.14); }
+.btn.focus { background: #fff; color: #111; border-color: #fff; transform: scale(1.06); -webkit-transform: scale(1.06); }
+.warn { margin-top: 24px; font-size: 24px; color: #ffb4b6; }
+
+#screen-player { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #000; z-index: 10; }
+#video { width: 100%; height: 100%; background: #000; }
+.osd { position: absolute; left: 0; right: 0; bottom: 0; padding: 40px 80px 50px; background: linear-gradient(transparent, rgba(0,0,0,.85)); background: -webkit-linear-gradient(top, transparent, rgba(0,0,0,.85)); }
+.osd-title { font-size: 40px; font-weight: 600; margin-bottom: 20px; }
+.bar { height: 10px; background: rgba(255,255,255,.25); border-radius: 5px; overflow: hidden; }
+.fill { height: 100%; width: 0; background: #E5484D; }
+.osd-row { display: flex; justify-content: space-between; font-size: 30px; margin-top: 14px; color: rgba(255,255,255,.85); }
+.player-msg { position: absolute; left: 50%; top: 50%; width: 1200px; margin-left: -600px; transform: translateY(-50%); -webkit-transform: translateY(-50%);
+  text-align: center; font-size: 40px; line-height: 1.4; background: rgba(30,30,30,.95); border-radius: 16px; padding: 48px; }
+.player-msg small { display: block; font-size: 28px; color: rgba(255,255,255,.65); margin-top: 18px; }
+.spinner { position: absolute; left: 50%; top: 50%; width: 90px; height: 90px; margin: -45px 0 0 -45px; border: 8px solid rgba(255,255,255,.2); border-top-color: #fff; border-radius: 50%;
+  animation: spin 1s linear infinite; -webkit-animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@-webkit-keyframes spin { to { -webkit-transform: rotate(360deg); } }
