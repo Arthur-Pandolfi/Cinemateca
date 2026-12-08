@@ -119,15 +119,18 @@ public sealed class WebServer : IAsyncDisposable
 
     static object Summary(Movie m) => new
     {
-        id = m.Id, title = m.Title, year = m.Year, rating = m.Rating, collectionId = m.CollectionId,
+        id = m.Id, title = m.Title, originalTitle = m.OriginalTitle, year = m.Year, rating = m.Rating, collectionId = m.CollectionId,
+        durationSeconds = m.DurationSeconds, positionSeconds = m.PositionSeconds, canResume = m.CanResume, progress = m.Progress,
+        watched = m.Watched, unidentified = m.Unidentified, needsReview = m.NeedsReview, addedAt = m.AddedAt, lastPlayed = m.LastPlayed,
         posterUrl = m.DisplayImage != null ? $"/api/movies/{m.Id}/poster" : null,
+        backdropUrl = m.WideImage != null ? $"/api/movies/{m.Id}/backdrop" : null,
     };
 
     object Details(Movie m) => new
     {
         id = m.Id, title = m.Title, originalTitle = m.OriginalTitle, year = m.Year, rating = m.Rating,
         synopsis = m.Synopsis, genre = m.Genre, durationSeconds = m.DurationSeconds, positionSeconds = m.PositionSeconds,
-        canResume = m.CanResume, watched = m.Watched, resolution = m.ResolutionText, videoCodec = m.VideoCodec, audioCodec = m.AudioCodec,
+        canResume = m.CanResume, watched = m.Watched, infoLine = m.InfoLine, unidentified = m.Unidentified, resolution = m.ResolutionText, videoCodec = m.VideoCodec, audioCodec = m.AudioCodec,
         container = Path.GetExtension(m.FilePath).TrimStart('.').ToLowerInvariant(),
         collectionId = m.CollectionId, collectionName = _lib.CollectionOf(m)?.Name,
         posterUrl = m.DisplayImage != null ? $"/api/movies/{m.Id}/poster" : null,
@@ -139,6 +142,7 @@ public sealed class WebServer : IAsyncDisposable
     static object CollectionSummary(MovieCollection c) => new
     {
         id = c.Id, name = c.Name, years = c.YearsText, count = c.Movies.Count,
+        lastPlayed = c.Movies.Select(m => m.LastPlayed).Max(),
         posterUrl = c.DisplayImage != null ? $"/api/collections/{c.Id}/poster" : null,
     };
 
