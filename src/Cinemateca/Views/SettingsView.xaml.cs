@@ -26,6 +26,7 @@ public partial class SettingsView : UserControl, IRefreshable
         LibInfo.Text = $"{movies.Count} vídeos • {App.Library.GetCollections().Count} coleções • {movies.Count(m => m.Unidentified)} não identificados";
         DlFolderText.Text = s.DownloadFolder ?? (s.LibraryFolders.FirstOrDefault() ?? "(Vídeos\\Cinemateca)");
         foreach (ComboBoxItem it in ParallelBox.Items) if ((string)it.Tag == s.MaxParallelDownloads.ToString()) ParallelBox.SelectedItem = it;
+        RetriesBox.SelectedItem = RetriesBox.Items.Cast<ComboBoxItem>().LastOrDefault(it => int.Parse((string)it.Tag) <= s.DownloadRetries) ?? RetriesBox.Items[0];
         if (ParallelBox.SelectedItem == null) ParallelBox.SelectedIndex = 2;
         if (string.IsNullOrEmpty(TmdbBox.Password)) TmdbBox.Password = s.TmdbApiKey ?? "";
         TrayCheck.IsChecked = s.MinimizeToTray;
@@ -78,6 +79,13 @@ public partial class SettingsView : UserControl, IRefreshable
         App.Library.Settings.MaxParallelDownloads = int.Parse((string)it.Tag);
         App.Library.SaveSettings();
         App.Downloads.Pump();
+    }
+
+    void Retries_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || RetriesBox.SelectedItem is not ComboBoxItem it) return;
+        App.Library.Settings.DownloadRetries = int.Parse((string)it.Tag);
+        App.Library.SaveSettings();
     }
 
     async void Organize_Changed(object sender, RoutedEventArgs e)

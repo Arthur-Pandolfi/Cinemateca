@@ -11,7 +11,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <ui:TitleBar Grid.Row="0" Title="Cinemateca" CloseWindowByDoubleClickOnIcon="False">
+        <ui:TitleBar x:Name="AppTitleBar" Grid.Row="0" Title="Cinemateca" CloseWindowByDoubleClickOnIcon="False">
             <ui:TitleBar.Icon>
                 <ui:ImageIcon Source="pack://application:,,,/Assets/logo.png" />
             </ui:TitleBar.Icon>
@@ -83,5 +83,8 @@
                 </Grid>
             </Border>
         </Grid>
+
+        <!-- player: ocupa a própria janela principal -->
+        <ContentControl x:Name="PlayerHost" Grid.Row="1" Visibility="Collapsed" Focusable="False" Background="Black" />
     </Grid>
 </ui:FluentWindow>

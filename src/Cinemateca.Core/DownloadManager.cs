@@ -65,7 +65,10 @@ public class DownloadItem : INotifyPropertyChanged
 /// <summary>Baixador de vídeos por link direto, com downloads paralelos e novas tentativas.</summary>
 public class DownloadManager
 {
-    public const int MaxRetries = 3;
+    public const int DefaultRetries = 3;
+    /// <summary>Número de novas tentativas após uma falha de conexão (configurável).</summary>
+    public Func<int> MaxRetriesProvider { get; set; } = () => DefaultRetries;
+    int MaxRetries => Math.Max(0, MaxRetriesProvider());
     readonly HttpClient _http;
     readonly Func<int> _maxParallel;
     readonly object _gate = new();
@@ -205,7 +208,7 @@ public class DownloadManager
             if (ct.IsCancellationRequested) { item.Status = DownloadStatus.Canceled; item.ErrorMessage = null; }
             else
             {
-                item.ErrorMessage = ex is PermanentDownloadException ? ex.Message : $"Falhou após {MaxRetries} tentativas: {Friendly(ex)}";
+                item.ErrorMessage = ex is PermanentDownloadException ? ex.Message : $"Falhou após {item.Attempt + 1} tentativa(s): {Friendly(ex)}";
                 item.Status = DownloadStatus.Error;
                 Failed?.Invoke(item);
             }

@@ -33,9 +33,10 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         badgeTimer.Tick += (_, _) => UpdateDownloadBadge();
         badgeTimer.Start();
 
-        PreviewMouseDown += (_, e) => { if (e.ChangedButton == MouseButton.XButton1) { GoBack(); e.Handled = true; } };
+        PreviewMouseDown += (_, e) => { if (Player != null) return; if (e.ChangedButton == MouseButton.XButton1) { GoBack(); e.Handled = true; } };
         PreviewKeyDown += (_, e) =>
         {
+            if (Player != null) return;
             if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { SearchBox.Focus(); e.Handled = true; }
             if (e.SystemKey == Key.Left && Keyboard.Modifiers == ModifierKeys.Alt) { GoBack(); e.Handled = true; }
         };
@@ -117,6 +118,37 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     }
 
     void DownloadBadge_Click(object sender, MouseButtonEventArgs e) => ShowDownloads();
+
+    // ---------- player ----------
+
+    public PlayerView? Player => PlayerHost.Content as PlayerView;
+
+    public void ShowPlayer(Movie m, double start)
+    {
+        if (Player is { } existing) { existing.Play(m, start); return; }
+        var p = new PlayerView(m, start);
+        p.CloseRequested += () =>
+        {
+            PlayerHost.Content = null;
+            PlayerHost.Visibility = Visibility.Collapsed;
+            MinWidth = 900; MinHeight = 600;
+            (Host.Content as IRefreshable)?.Refresh();
+        };
+        MinWidth = 320; MinHeight = 200;
+        PlayerHost.Content = p;
+        PlayerHost.Visibility = Visibility.Visible;
+        SetPlayerChrome(true);
+    }
+
+    public void ClosePlayer() => Player?.Close();
+
+    /// <summary>Com a barra de título (janela normal) ou sem ela (tela cheia / miniplayer).</summary>
+    public void SetPlayerChrome(bool titleBar)
+    {
+        AppTitleBar.Visibility = titleBar ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetRow(PlayerHost, titleBar ? 1 : 0);
+        Grid.SetRowSpan(PlayerHost, titleBar ? 1 : 2);
+    }
 
     // ---------- busca ----------
 

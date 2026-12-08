@@ -17,8 +17,12 @@ using TextBlock = System.Windows.Controls.TextBlock;
 
 namespace Cinemateca;
 
-public partial class PlayerWindow : Window
+public partial class PlayerView : UserControl
 {
+    /// <summary>Disparado quando o player é fechado (botão voltar, Esc, fim do filme).</summary>
+    public event Action? CloseRequested;
+    static Window W => App.Shell;
+    VideoSurface? _surface;
     Movie _movie;
     double _start;
     VlcPlayer? _mp;
@@ -49,7 +53,7 @@ public partial class PlayerWindow : Window
     };
     static readonly float[] Rates = { 0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 3f };
 
-    public PlayerWindow(Movie movie, double startSeconds)
+    public PlayerView(Movie movie, double startSeconds)
     {
         InitializeComponent();
         _movie = movie;
@@ -60,30 +64,20 @@ public partial class PlayerWindow : Window
         _previewTimer.Tick += (_, _) => _preview?.Tick();
         _clickTimer.Tick += (_, _) => { _clickTimer.Stop(); TogglePlay(); };
         Loaded += OnLoaded;
-        PreviewKeyDown += AnyKeyDown;
-        SourceInitialized += (_, _) => DarkTitleBar();
         SizeChanged += (_, _) => { ApplyAspect(false); UpdateCompact(); };
         BarClickDrag(Seek, v => { _seeking = true; UpdateTimeText(v); MovePreview(v); Scrub(v); }, v => { _seeking = false; SeekTo(v); });
         BarClickDrag(VolumeSlider, null, null);
         BuildHelp();
     }
 
-    void DarkTitleBar()
-    {
-        try
-        {
-            var hwnd = new WindowInteropHelper(this).Handle;
-            int on = 1;
-            DwmSetWindowAttribute(hwnd, 20, ref on, sizeof(int));
-        }
-        catch { }
-    }
-    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wp, IntPtr lp);
 
+    bool _started;
     void OnLoaded(object sender, RoutedEventArgs e)
     {
+        if (_started) { Overlay.Focus(); return; }
+        _started = true;
         try
         {
             _mp = new VlcPlayer(Vlc.Lib) { EnableHardwareDecoding = true };
@@ -93,7 +87,9 @@ public partial class PlayerWindow : Window
             CenterText.Text = "Não foi possível iniciar o reprodutor de vídeo.\n" + ex.Message;
             return;
         }
-        Video.MediaPlayer = _mp;
+        _surface = new VideoSurface();
+        _surface.BitmapChanged += b => { VideoImage.Source = b; ApplyAspect(false); };
+        _surface.Attach(_mp);
         _mp.Volume = (int)VolumeSlider.Value;
         _mp.LengthChanged += (_, a) => Dispatcher.BeginInvoke(() => { if (a.Length > 0) { Seek.Maximum = a.Length; } });
         _mp.Playing += (_, _) => Dispatcher.BeginInvoke(() => { PlayIcon.Symbol = SymbolRegular.Pause24; CenterText.Text = ""; ApplyAspect(false); });
@@ -131,7 +127,7 @@ public partial class PlayerWindow : Window
         _movie = m;
         _ended = false;
         HideNext();
-        Title = m.Title + " — Cinemateca";
+        W.Title = m.Title + " — Cinemateca";
         TitleText.Text = m.Title;
         var col = App.Library.CollectionOf(m);
         _next = App.Library.NextInCollection(m);
@@ -253,7 +249,7 @@ public partial class PlayerWindow : Window
         if (_mini)
         {
             // no miniplayer, arrastar o vídeo move a janela
-            var hwnd = new WindowInteropHelper(this).Handle;
+            var hwnd = new WindowInteropHelper(W).Handle;
             var start = Mouse.GetPosition(Overlay);
             _clickTimer.Stop();
             ReleaseCapture();
@@ -468,57 +464,79 @@ public partial class PlayerWindow : Window
         SetRate(Rates[Math.Clamp(i + dir, 0, Rates.Length - 1)]);
     }
 
+    Rect _fsBounds;
     void ToggleFullscreen()
     {
         if (!_fullscreen)
         {
-            _prevState = WindowState;
-            WindowStyle = WindowStyle.None;
-            ResizeMode = ResizeMode.NoResize;
-            if (WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
-            WindowState = WindowState.Maximized;
+            _prevState = W.WindowState;
+            _fsBounds = W.WindowState == WindowState.Normal ? new Rect(W.Left, W.Top, W.Width, W.Height) : W.RestoreBounds;
             _fullscreen = true;
+            App.Shell.SetPlayerChrome(false);
+            if (W.WindowState != WindowState.Normal) W.WindowState = WindowState.Normal;
+            var m = MonitorBounds();
+            W.Left = m.Left; W.Top = m.Top; W.Width = m.Width; W.Height = m.Height;
+            W.Topmost = true;
             FsIcon.Symbol = SymbolRegular.FullScreenMinimize24;
         }
         else
         {
-            WindowStyle = WindowStyle.SingleBorderWindow;
-            ResizeMode = ResizeMode.CanResize;
-            WindowState = _prevState == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
             _fullscreen = false;
+            W.Topmost = _pinned;
+            W.Left = _fsBounds.Left; W.Top = _fsBounds.Top; W.Width = _fsBounds.Width; W.Height = _fsBounds.Height;
+            if (_prevState == WindowState.Maximized) W.WindowState = WindowState.Maximized;
+            App.Shell.SetPlayerChrome(true);
             FsIcon.Symbol = SymbolRegular.FullScreenMaximize24;
             Overlay.Cursor = null;
         }
         Overlay.Focus();
     }
 
+    /// <summary>Área total (em unidades WPF) do monitor onde a janela está.</summary>
+    Rect MonitorBounds()
+    {
+        var hwnd = new WindowInteropHelper(W).Handle;
+        var mon = MonitorFromWindow(hwnd, 2);
+        var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        if (mon == IntPtr.Zero || !GetMonitorInfo(mon, ref mi))
+            return new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
+        var src = PresentationSource.FromVisual(W);
+        var t = src?.CompositionTarget?.TransformFromDevice ?? System.Windows.Media.Matrix.Identity;
+        var tl = t.Transform(new Point(mi.rcMonitor.Left, mi.rcMonitor.Top));
+        var br = t.Transform(new Point(mi.rcMonitor.Right, mi.rcMonitor.Bottom));
+        return new Rect(tl, br);
+    }
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public int dwFlags; }
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd, int flags);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr mon, ref MONITORINFO mi);
+
     void ToggleMini()
     {
         if (!_mini)
         {
             if (_fullscreen) ToggleFullscreen();
-            _miniPrevState = WindowState;
-            if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
-            _normalBounds = new Rect(Left, Top, Width, Height);
-            WindowStyle = WindowStyle.None;
-            ResizeMode = ResizeMode.CanResizeWithGrip;
-            Topmost = true;
+            _miniPrevState = W.WindowState;
+            if (W.WindowState != WindowState.Normal) W.WindowState = WindowState.Normal;
+            _normalBounds = new Rect(W.Left, W.Top, W.Width, W.Height);
+            _mini = true;
+            App.Shell.SetPlayerChrome(false);
+            W.Topmost = true;
             double w = 480, h = _movie.Width > 0 && _movie.Height > 0 ? Math.Round(w * _movie.Height / _movie.Width) : 270;
             var wa = SystemParameters.WorkArea;
-            Width = w; Height = Math.Clamp(h, 200, 400);
-            Left = wa.Right - Width - 20; Top = wa.Bottom - Height - 20;
-            _mini = true;
+            W.MinWidth = 320; W.MinHeight = 180;
+            W.Width = w; W.Height = Math.Clamp(h, 200, 400);
+            W.Left = wa.Right - W.Width - 20; W.Top = wa.Bottom - W.Height - 20;
             MiniIcon.Symbol = SymbolRegular.ArrowMaximize24;
             Osd("Miniplayer — arraste o vídeo para mover, clique duplo para voltar");
         }
         else
         {
             _mini = false;
-            WindowStyle = WindowStyle.SingleBorderWindow;
-            ResizeMode = ResizeMode.CanResize;
-            Topmost = _pinned;
-            Left = _normalBounds.Left; Top = _normalBounds.Top; Width = _normalBounds.Width; Height = _normalBounds.Height;
-            if (_miniPrevState == WindowState.Maximized) WindowState = WindowState.Maximized;
+            W.Topmost = _pinned;
+            W.Left = _normalBounds.Left; W.Top = _normalBounds.Top; W.Width = _normalBounds.Width; W.Height = _normalBounds.Height;
+            App.Shell.SetPlayerChrome(true);
+            if (_miniPrevState == WindowState.Maximized) W.WindowState = WindowState.Maximized;
             MiniIcon.Symbol = SymbolRegular.PictureInPicture24;
         }
         UpdateCompact();
@@ -529,7 +547,7 @@ public partial class PlayerWindow : Window
     void ToggleTopmost()
     {
         _pinned = !_pinned;
-        if (!_mini) Topmost = _pinned;
+        if (!_mini && !_fullscreen) W.Topmost = _pinned;
         PinIcon.Symbol = _pinned ? SymbolRegular.PinOff24 : SymbolRegular.Pin24;
         PinIcon.Filled = _pinned;
         Osd(_pinned ? "Sempre no topo: ligado" : "Sempre no topo: desligado");
@@ -544,7 +562,7 @@ public partial class PlayerWindow : Window
     /// <summary>Em janelas pequenas (miniplayer) esconde os controles menos usados.</summary>
     void UpdateCompact()
     {
-        double w = ActualWidth > 0 ? ActualWidth : Width;
+        double w = ActualWidth > 0 ? ActualWidth : W.ActualWidth;
         var vis = w >= 820 ? Visibility.Visible : Visibility.Collapsed;
         var vis2 = w >= 620 ? Visibility.Visible : Visibility.Collapsed;
         EndsText.Visibility = vis;
@@ -572,15 +590,27 @@ public partial class PlayerWindow : Window
 
     void ApplyAspect(bool announce)
     {
-        if (_mp == null) return;
         var (label, value) = Aspects[_aspectIndex];
-        string? aspect = null, crop = null;
-        int w = (int)Math.Max(1, Video.ActualWidth), h = (int)Math.Max(1, Video.ActualHeight);
-        if (value == "fill") crop = $"{w}:{h}";
-        else if (value == "stretch") aspect = $"{w}:{h}";
-        else aspect = value;
-        var mp = _mp;
-        ThreadPool.QueueUserWorkItem(_ => { try { mp.CropGeometry = crop; mp.AspectRatio = aspect; } catch { } });
+        double cw = Video.ActualWidth, ch = Video.ActualHeight;
+        VideoImage.Width = double.NaN; VideoImage.Height = double.NaN;
+        switch (value)
+        {
+            case null: VideoImage.Stretch = System.Windows.Media.Stretch.Uniform; break;
+            case "fill": VideoImage.Stretch = System.Windows.Media.Stretch.UniformToFill; break;
+            case "stretch": VideoImage.Stretch = System.Windows.Media.Stretch.Fill; break;
+            default:
+            {
+                var parts = value.Split(':');
+                double ratio = double.Parse(parts[0], CultureInfo.InvariantCulture) / double.Parse(parts[1], CultureInfo.InvariantCulture);
+                VideoImage.Stretch = System.Windows.Media.Stretch.Fill;
+                if (cw > 0 && ch > 0)
+                {
+                    if (cw / ch > ratio) { VideoImage.Height = ch; VideoImage.Width = ch * ratio; }
+                    else { VideoImage.Width = cw; VideoImage.Height = cw / ratio; }
+                }
+                break;
+            }
+        }
         if (announce) Osd("Imagem: " + label);
     }
 
@@ -631,7 +661,7 @@ public partial class PlayerWindow : Window
     {
         if (_mp == null) return;
         var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Legendas|*.srt;*.vtt;*.ass;*.ssa;*.sub|Todos|*.*", InitialDirectory = Path.GetDirectoryName(_movie.FilePath) };
-        if (dlg.ShowDialog(this) == true) { _mp.AddSlave(MediaSlaveType.Subtitle, new Uri(dlg.FileName).AbsoluteUri, true); Osd("Legenda carregada"); }
+        if (dlg.ShowDialog(W) == true) { _mp.AddSlave(MediaSlaveType.Subtitle, new Uri(dlg.FileName).AbsoluteUri, true); Osd("Legenda carregada"); }
     }
 
     void Snapshot()
@@ -946,8 +976,10 @@ public partial class PlayerWindow : Window
     void Pin_Click(object sender, RoutedEventArgs e) => ToggleTopmost();
     void Close_Click(object sender, RoutedEventArgs e) => Close();
 
-    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    /// <summary>Fecha o player: salva a posição, libera o LibVLC e devolve a janela ao estado normal.</summary>
+    public void Close()
     {
+        if (_closing) return;
         _closing = true;
         _timer.Stop(); _previewTimer.Stop(); _countdown?.Stop(); _clickTimer.Stop();
         if (_mp != null && !_ended)
@@ -957,18 +989,34 @@ public partial class PlayerWindow : Window
         }
         App.Library.SaveSettings();
         _preview?.Dispose();
-        var mp = _mp; var media = _media;
-        Video.MediaPlayer = null;
+        if (_fullscreen) ToggleFullscreen();
+        if (_mini) ToggleMini();
+        if (_pinned) W.Topmost = false;
+        W.Title = "Cinemateca";
+        var mp = _mp; var media = _media; var surface = _surface;
+        surface?.Dispose();
+        VideoImage.Source = null;
         if (mp != null)
         {
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 try { mp.Stop(); } catch { }
-                Vlc.DisposeLater(mp);
+                Vlc.DisposeLater(mp, () => surface?.FreeNative());
                 if (media != null) Vlc.DisposeLater(media);
             });
         }
-        base.OnClosing(e);
-        if (App.Shell.IsVisible) App.Shell.Activate();
+        CloseRequested?.Invoke();
     }
+
+    /// <summary>Troca o filme sem recriar o player.</summary>
+    public void Play(Movie m, double start)
+    {
+        if (_mp == null) { _movie = m; _start = start; return; }
+        if (!_ended && _mp.Time > 0) App.Library.UpdatePosition(_movie, _mp.Time / 1000.0, forceSave: true);
+        Load(m, start);
+        Overlay.Focus();
+    }
+
+    /// <summary>Teclado vindo da janela principal enquanto o player está aberto.</summary>
+    public void HandleKey(KeyEventArgs e) => AnyKeyDown(this, e);
 }

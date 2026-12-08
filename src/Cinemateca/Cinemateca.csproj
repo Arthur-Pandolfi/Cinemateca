@@ -22,7 +22,6 @@
     <Using Remove="System.Drawing" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="LibVLCSharp.WPF" Version="3.9.4" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.21" />
     <PackageReference Include="WPF-UI" Version="3.0.5" />
     <ProjectReference Include="..\Cinemateca.Core\Cinemateca.Core.csproj" />

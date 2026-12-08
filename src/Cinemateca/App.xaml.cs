@@ -11,6 +11,7 @@ public partial class App : Application
 {
     public static LibraryService Library { get; private set; } = null!;
     public static DownloadManager Downloads { get; private set; } = null!;
+    public static bool Exiting { get; private set; }
     public static MainWindow Shell => (MainWindow)Current.MainWindow;
     public static TrayIcon? Tray { get; private set; }
     static Mutex? _mutex;
@@ -46,6 +47,7 @@ public partial class App : Application
         Library = new LibraryService();
         Library.Load();
         Downloads = new DownloadManager(() => Library.Settings.MaxParallelDownloads, a => Dispatcher.Invoke(a));
+        Downloads.MaxRetriesProvider = () => Library.Settings.DownloadRetries;
         Downloads.Completed += OnDownloadCompleted;
         Downloads.Failed += it => Tray?.Notify("Falha no download", $"{it.DisplayName}\n{it.ErrorMessage}", true);
 
@@ -83,7 +85,8 @@ public partial class App : Application
             if (r != MessageBoxResult.Yes) return;
             foreach (var d in Downloads.Items.ToList()) Downloads.Cancel(d);
         }
-        foreach (Window w in Current.Windows) if (w is PlayerWindow p) p.Close();
+        Exiting = true;
+        Shell?.ClosePlayer();
         Library.StopWatching();
         Library.Save();
         Tray?.Dispose();
@@ -192,10 +195,10 @@ public partial class App : Application
             System.Windows.MessageBox.Show("O arquivo não foi encontrado:\n" + m.FilePath, "Cinemateca", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        foreach (Window w in Current.Windows) if (w is PlayerWindow old) old.Close();
-        var p = new PlayerWindow(m, startSeconds);
-        p.Show();
-        p.Activate();
+        if (Shell == null) return;
+        if (!Shell.IsVisible || Shell.WindowState == WindowState.Minimized) Shell.ShowFromTray();
+        Shell.ShowPlayer(m, startSeconds);
+        Shell.Activate();
     }
 
     public static DispatcherOperation Ui(Action a) => Current.Dispatcher.BeginInvoke(a);

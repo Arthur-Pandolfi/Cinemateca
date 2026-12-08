@@ -132,6 +132,8 @@ public class AppSettings
     public string? DownloadFolder { get; set; }
     /// <summary>0 = sem limite.</summary>
     public int MaxParallelDownloads { get; set; } = 3;
+    /// <summary>Quantas novas tentativas fazer quando um download falha por erro de conexão.</summary>
+    public int DownloadRetries { get; set; } = 3;
     public string? TmdbApiKey { get; set; }
     public bool MinimizeToTray { get; set; } = true;
     public int Volume { get; set; } = 100;
