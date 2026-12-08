@@ -178,7 +178,12 @@ public class LibraryService
         movie.MetaSequence = md.Sequence;
         movie.Genre = md.Genre ?? movie.Genre;
         movie.MetaVersion = Movie.CurrentMetaVersion;
-        // identificação gravada no arquivo por esta ou outra instalação do app
+        // id do IMDb (ex.: "tt0241527" nos comentários): converte para o id do TMDB
+        if (md.TmdbId == null && md.ImdbId != null && movie.TmdbId == null && Tmdb is { } tm)
+        {
+            try { md.TmdbId = await tm.FindByImdbAsync(md.ImdbId); } catch (Exception ex) { AppPaths.Log("IMDb: " + ex.Message); }
+        }
+        // identificação gravada no arquivo (por este app ou outro programa, ex.: "TMDB 671" nos comentários)
         if (md.TmdbId != null && movie.TmdbId == null)
         {
             movie.TmdbId = md.TmdbId; movie.TagsWrittenFor = md.TmdbId;

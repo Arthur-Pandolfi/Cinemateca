@@ -20,6 +20,7 @@ public class FileMetadata
     public int? Sequence;
     public string? Genre;
     public int? TmdbId, TmdbCollectionId;
+    public string? ImdbId;
     public string? TmdbCollectionName;
 }
 
@@ -114,11 +115,57 @@ public static class MetadataReader
             }
         }
         catch (Exception ex) { AppPaths.Log($"LibVLC parse falhou em {path}: {ex.Message}"); }
+        // 3) propriedades do Windows (as mesmas que o Explorer mostra em Propriedades → Detalhes)
+        ApplyShellProperties(md, path);
+
         // o álbum só vale como coleção se for diferente do próprio título
         if (!string.IsNullOrWhiteSpace(md.Album) && !SameText(md.Album, md.Title) && !SameText(md.Album, Path.GetFileNameWithoutExtension(path)))
             AddCandidate(md, md.Album);
         md.CollectionCandidates.RemoveAll(c => SameText(c, md.Title) || !TitleParser.IsGoodMetadataTitle(c, "x.mp4") || int.TryParse(c, out _));
         return md;
+    }
+
+    static readonly System.Text.RegularExpressions.Regex TmdbRx = new(@"\btmdb(?:id)?\s*[:#=\-]?\s*(\d{1,8})\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static readonly System.Text.RegularExpressions.Regex ImdbRx = new(@"\b(tt\d{7,8})\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static readonly System.Text.RegularExpressions.Regex SagaRx = new(@"^\s*(?<saga>[^#\-–|]+?)\s*#\s*(?<n>\d{1,3})b");
+
+    /// <summary>
+    /// Completa os metadados com as propriedades do Windows (título, ano, álbum, gênero, comentários,
+    /// palavras-chave, faixa e os campos da seção "Arquivo"). Também procura ids do TMDB/IMDb
+    /// e "Saga #N" escritos em comentários/descrição por outros programas.
+    /// </summary>
+    static void ApplyShellProperties(FileMetadata md, string path)
+    {
+        var props = ShellProperties.Read(path, "System.Title", "System.Media.Year", "System.Music.AlbumTitle", "System.Music.Genre",
+            "System.Comment", "System.Keywords", "System.Music.TrackNumber", "System.Media.SubTitle", "System.Media.SeriesName",
+            "System.Media.EpisodeNumber", "System.ItemNameDisplay", "System.ItemFolderNameDisplay");
+        string? P(string k) => props.TryGetValue(k, out var v) ? v : null;
+
+        md.Title ??= FirstNonEmpty(P("System.Title"));
+        if (md.Year == null && int.TryParse(P("System.Media.Year"), out var y) && y > 1800 && y < 2200) md.Year = y;
+        md.Album ??= FirstNonEmpty(P("System.Music.AlbumTitle"));
+        md.Genre ??= FirstNonEmpty(P("System.Music.Genre"));
+        AddCandidate(md, P("System.Media.SeriesName"));
+        if (md.Sequence == null && int.TryParse(P("System.Music.TrackNumber"), out var t) && t > 0 && t < 1000) md.Sequence = t;
+        if (md.Sequence == null && int.TryParse(P("System.Media.EpisodeNumber"), out var e) && e > 0 && e < 1000) md.Sequence = e;
+        var comment = FirstNonEmpty(P("System.Comment"));
+        md.Description ??= comment != null && !TmdbRx.IsMatch(comment) && comment.Length > 40 ? comment : null;
+
+        // textos onde outros programas costumam deixar ids: comentários, descrição, palavras-chave, subtítulo, título e nome do arquivo/pasta
+        var texts = new[] { comment, md.Description, P("System.Keywords"), P("System.Media.SubTitle"), md.Title,
+                            P("System.ItemNameDisplay") ?? Path.GetFileName(path), P("System.ItemFolderNameDisplay") ?? Path.GetFileName(Path.GetDirectoryName(path)) };
+        foreach (var s in texts)
+        {
+            if (string.IsNullOrWhiteSpace(s)) continue;
+            if (md.TmdbId == null && TmdbRx.Match(s) is { Success: true } m && int.TryParse(m.Groups[1].Value, out var id) && id > 0) md.TmdbId = id;
+            if (md.ImdbId == null && ImdbRx.Match(s) is { Success: true } im) md.ImdbId = im.Groups[1].Value.ToLowerInvariant();
+        }
+        // "Harry Potter #1 - TMDB 671": coleção e número na sequência
+        if (comment != null && SagaRx.Match(comment) is { Success: true } sm)
+        {
+            AddCandidate(md, sm.Groups["saga"].Value);
+            if (md.Sequence == null && int.TryParse(sm.Groups["n"].Value, out var n) && n > 0) md.Sequence = n;
+        }
     }
 
     static void AddCandidate(FileMetadata md, string? v)

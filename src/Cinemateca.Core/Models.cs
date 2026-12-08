@@ -61,7 +61,7 @@ public class Movie
     public string? Genre { get; set; }
     /// <summary>Versão da leitura de metadados aplicada (para reler arquivos antigos após atualizações).</summary>
     public int MetaVersion { get; set; }
-    public const int CurrentMetaVersion = 3;
+    public const int CurrentMetaVersion = 4;
 
     [JsonIgnore] public string? DisplayImage => FirstExisting(PosterPath, ThumbnailPath);
     [JsonIgnore] public string? WideImage => FirstExisting(BackdropPath, ThumbnailPath, PosterPath);

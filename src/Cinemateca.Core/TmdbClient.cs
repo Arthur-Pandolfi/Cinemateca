@@ -113,6 +113,14 @@ public class TmdbClient
         { BackdropUrl = backdrop != null ? ImageBase + "w1280" + backdrop : null };
     }
 
+    /// <summary>Converte um id do IMDb (tt1234567) no id do filme no TMDB.</summary>
+    public async Task<int?> FindByImdbAsync(string imdbId)
+    {
+        using var d = await Get($"/find/{Uri.EscapeDataString(imdbId)}?external_source=imdb_id");
+        if (d == null || !d.RootElement.TryGetProperty("movie_results", out var r) || r.GetArrayLength() == 0) return null;
+        return r[0].GetProperty("id").GetInt32();
+    }
+
     /// <summary>Só os endereços da capa (em pé) e da imagem de fundo (deitada) de um filme.</summary>
     public async Task<(string? Poster, string? Backdrop)?> ImagesAsync(int id)
     {
