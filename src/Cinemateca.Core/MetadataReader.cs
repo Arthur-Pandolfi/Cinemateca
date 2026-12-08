@@ -1,4 +1,4 @@
-using LibVLCSharp.Shared;
+﻿using LibVLCSharp.Shared;
 
 namespace Cinemateca.Core;
 
@@ -136,7 +136,7 @@ public static class MetadataReader
     static readonly System.Text.RegularExpressions.Regex TmdbRx = new(@"\btmdb(?:id)?\s*[:#=\-]?\s*(\d{1,8})\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     static readonly System.Text.RegularExpressions.Regex ImdbRx = new(@"\b(tt\d{7,8})\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     // "Harry Potter #3 - TMDB 673" ou "Star Wars (Spin-off) - TMDB 348350"
-    internal static readonly System.Text.RegularExpressions.Regex SagaRx = new(@"^\s*(?<saga>[^#\-–|()]+?)\s*(?:#\s*(?<n>\d{1,3})b|\((?<tag>[^)]*)\)\s*(?=[-–|]|$))");
+    internal static readonly System.Text.RegularExpressions.Regex SagaRx = new(@"^\s*(?<saga>[^#\-–|()]+?)\s*(?:#\s*(?<n>\d{1,3})\b|\((?<tag>[^)]*)\)\s*(?=[-–|]|$))");
 
     /// <summary>
     /// Completa os metadados com as propriedades do Windows (título, ano, álbum, gênero, comentários,
@@ -192,5 +192,5 @@ public static class MetadataReader
 
     static string? FirstNonEmpty(params string?[] s) => s.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim();
 
-    // A única escrita no arquivo é a avaliação (System.Rating), feita por ShellProperties.WriteRating.
+    // Escritas no arquivo: a avaliação (ShellProperties.WriteRating) e a capa (CoverEmbedder, via ffmpeg sem recodificar).
 }

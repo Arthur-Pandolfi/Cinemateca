@@ -269,6 +269,7 @@ public class LibraryService
             }
             catch (Exception ex) { AppPaths.Log("Capas: " + ex.Message); }
         }
+        if (md.Cover == null) EmbedCoverLater(movie);
 
         lock (Sync)
         {
@@ -341,6 +342,7 @@ public class LibraryService
             if (poster != null) movie.PosterPath = poster;
             if (backdrop != null) movie.BackdropPath = backdrop;
         }
+        if (poster != null) EmbedCoverLater(movie);
         if (byUser)
         {
                 Commit();
@@ -348,6 +350,22 @@ public class LibraryService
     }
 
     // ---------------- capas (cache de imagens) ----------------
+
+    /// <summary>Grava a capa dentro do arquivo de vídeo (em segundo plano, um por vez; não faz nada se ele já tiver capa).</summary>
+    void EmbedCoverLater(Movie m)
+    {
+        var poster = m.PosterPath;
+        var file = m.FilePath;
+        if (poster == null || !File.Exists(poster) || !CoverEmbedder.Supported(file)) return;
+        // copia a imagem: a do cache pode ser trocada enquanto espera na fila
+        var copy = Path.Combine(Path.GetTempPath(), $"cinemateca_capa_{m.Id}.jpg");
+        try { File.Copy(poster, copy, true); } catch { return; }
+        _ = Task.Run(async () =>
+        {
+            try { await CoverEmbedder.EmbedAsync(file, copy); }
+            finally { try { File.Delete(copy); } catch { } }
+        });
+    }
 
     static string CachePoster(Movie m) => Path.Combine(AppPaths.ImageCacheDir, m.Id + "_capa.jpg");
     static string CacheBackdrop(Movie m) => Path.Combine(AppPaths.ImageCacheDir, m.Id + "_fundo.jpg");
@@ -387,6 +405,7 @@ public class LibraryService
                         if (b != null) m.BackdropPath = b;
                     }
                     if (p != null || b != null) Interlocked.Increment(ref changed);
+                    if (p != null) EmbedCoverLater(m);
                 }
                 catch (Exception ex) { AppPaths.Log("Capas: " + ex.Message); }
                 finally
