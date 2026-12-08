@@ -296,12 +296,7 @@ public class DownloadManager
         if (item.Total != null && item.Downloaded < item.Total)
             throw new IOException($"Download incompleto ({item.Downloaded} de {item.Total} bytes)");
 
-        // grava título nos metadados e publica o arquivo final
-        if (!string.IsNullOrWhiteSpace(item.Title))
-        {
-            var p = TitleParser.Parse(item.Title!, isFileName: false);
-            MetadataReader.WriteTitle(partPath, p.IsGeneric ? item.Title! : p.Title, p.Year, MimeFor(item.FinalPath!));
-        }
+        // publica o arquivo final (o título fica só na biblioteca do app, via SetTitleHint)
         var finalPath = item.FinalPath!;
         if (File.Exists(finalPath)) { finalPath = UniquePath(finalPath); item.FinalPath = finalPath; item.FileName = Path.GetFileName(finalPath); }
         File.Move(partPath, finalPath);

@@ -22,6 +22,7 @@ public class FileMetadata
     public int? TmdbId, TmdbCollectionId;
     public string? ImdbId;
     public string? TmdbCollectionName;
+    public string? Comment;
     /// <summary>Estrelas (1–5) da "Classificação" do Windows; null quando não há.</summary>
     public int? Rating;
 }
@@ -34,11 +35,13 @@ public static class MetadataReader
         // 1) TagLib# (título, ano, sinopse, capa embutida)
         try
         {
-            using var f = TagLib.File.Create(path);
+            using var f = TagLib.File.Create(new SharedFile.TagLibReader(path), TagLib.ReadStyle.Average);
             var tag = f.Tag;
             md.Title = tag.Title?.Trim();
             if (tag.Year > 1800) md.Year = (int)tag.Year;
-            md.Description = FirstNonEmpty(tag.Description, tag.Comment);
+            md.Comment = FirstNonEmpty(tag.Comment);
+            // o comentário "Saga #N - TMDB 12345" não é sinopse
+            md.Description = FirstNonEmpty(tag.Description, md.Comment != null && !TmdbRx.IsMatch(md.Comment) && !SagaRx.IsMatch(md.Comment) ? md.Comment : null);
             if (tag.Pictures?.Length > 0)
             {
                 var pic = tag.Pictures.FirstOrDefault(p => p.Type == TagLib.PictureType.FrontCover) ?? tag.Pictures[0];
@@ -79,6 +82,7 @@ public static class MetadataReader
         // 2) LibVLC (duração, resolução e codecs confiáveis para qualquer formato)
         try
         {
+            // o VLC fecha o arquivo assim que termina a análise (o objeto Media é liberado depois)
             var media = new Media(Vlc.Lib, new Uri(path));
             Vlc.DisposeLater(media);
             var st = await media.Parse(MediaParseOptions.ParseLocal, 8000);
@@ -123,13 +127,16 @@ public static class MetadataReader
         // o álbum só vale como coleção se for diferente do próprio título
         if (!string.IsNullOrWhiteSpace(md.Album) && !SameText(md.Album, md.Title) && !SameText(md.Album, Path.GetFileNameWithoutExtension(path)))
             AddCandidate(md, md.Album);
+        // "Saga #N - TMDB 12345" é identificação, não sinopse
+        if (md.Description != null && (TmdbRx.IsMatch(md.Description) && md.Description.Length < 120 || SagaRx.IsMatch(md.Description))) md.Description = null;
         md.CollectionCandidates.RemoveAll(c => SameText(c, md.Title) || !TitleParser.IsGoodMetadataTitle(c, "x.mp4") || int.TryParse(c, out _));
         return md;
     }
 
     static readonly System.Text.RegularExpressions.Regex TmdbRx = new(@"\btmdb(?:id)?\s*[:#=\-]?\s*(\d{1,8})\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     static readonly System.Text.RegularExpressions.Regex ImdbRx = new(@"\b(tt\d{7,8})\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-    static readonly System.Text.RegularExpressions.Regex SagaRx = new(@"^\s*(?<saga>[^#\-–|]+?)\s*#\s*(?<n>\d{1,3})b");
+    // "Harry Potter #3 - TMDB 673" ou "Star Wars (Spin-off) - TMDB 348350"
+    internal static readonly System.Text.RegularExpressions.Regex SagaRx = new(@"^\s*(?<saga>[^#\-–|()]+?)\s*(?:#\s*(?<n>\d{1,3})b|\((?<tag>[^)]*)\)\s*(?=[-–|]|$))");
 
     /// <summary>
     /// Completa os metadados com as propriedades do Windows (título, ano, álbum, gênero, comentários,
@@ -151,7 +158,7 @@ public static class MetadataReader
         if (md.Sequence == null && int.TryParse(P("System.Music.TrackNumber"), out var t) && t > 0 && t < 1000) md.Sequence = t;
         if (md.Sequence == null && int.TryParse(P("System.Media.EpisodeNumber"), out var e) && e > 0 && e < 1000) md.Sequence = e;
         if (uint.TryParse(P("System.Rating"), out var r) && r > 0) md.Rating = ShellProperties.RatingToStars(r);
-        var comment = FirstNonEmpty(P("System.Comment"));
+        var comment = md.Comment ?? FirstNonEmpty(P("System.Comment"));
         md.Description ??= comment != null && !TmdbRx.IsMatch(comment) && comment.Length > 40 ? comment : null;
 
         // textos onde outros programas costumam deixar ids: comentários, descrição, palavras-chave, subtítulo, título e nome do arquivo/pasta
@@ -163,10 +170,11 @@ public static class MetadataReader
             if (md.TmdbId == null && TmdbRx.Match(s) is { Success: true } m && int.TryParse(m.Groups[1].Value, out var id) && id > 0) md.TmdbId = id;
             if (md.ImdbId == null && ImdbRx.Match(s) is { Success: true } im) md.ImdbId = im.Groups[1].Value.ToLowerInvariant();
         }
-        // "Harry Potter #1 - TMDB 671": coleção e número na sequência
+        // "Harry Potter #1 - TMDB 671": coleção e número na sequência (o álbum/faixa têm prioridade)
         if (comment != null && SagaRx.Match(comment) is { Success: true } sm)
         {
-            AddCandidate(md, sm.Groups["saga"].Value);
+            if (string.IsNullOrWhiteSpace(md.Album)) md.Album = sm.Groups["saga"].Value.Trim();
+            else AddCandidate(md, sm.Groups["saga"].Value);
             if (md.Sequence == null && int.TryParse(sm.Groups["n"].Value, out var n) && n > 0) md.Sequence = n;
         }
     }
@@ -184,50 +192,5 @@ public static class MetadataReader
 
     static string? FirstNonEmpty(params string?[] s) => s.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim();
 
-    public static bool CanWriteTags(string path) =>
-        Path.GetExtension(path).ToLowerInvariant() is ".mp4" or ".m4v" or ".mov";
-
-    /// <summary>Grava as informações identificadas dentro do arquivo (MP4/M4V/MOV).</summary>
-    public static bool WriteMovieTags(Movie m, string? coverPath)
-    {
-        if (!CanWriteTags(m.FilePath) || !File.Exists(m.FilePath)) return false;
-        try
-        {
-            using var f = TagLib.File.Create(m.FilePath);
-            var tag = f.Tag;
-            tag.Title = m.Title;
-            if (m.Year != null) tag.Year = (uint)m.Year.Value;
-            if (!string.IsNullOrWhiteSpace(m.Synopsis)) { tag.Description = m.Synopsis; tag.Comment = m.Synopsis; }
-            if (!string.IsNullOrWhiteSpace(m.Genre)) tag.Genres = m.Genre!.Split(',').Select(g => g.Trim()).Where(g => g.Length > 0).ToArray();
-            if (coverPath != null && File.Exists(coverPath))
-            {
-                var bytes = File.ReadAllBytes(coverPath);
-                var mime = coverPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
-                tag.Pictures = new TagLib.IPicture[] { new TagLib.Picture(new TagLib.ByteVector(bytes)) { Type = TagLib.PictureType.FrontCover, MimeType = mime } };
-            }
-            if (f.GetTag(TagLib.TagTypes.Apple, true) is TagLib.Mpeg4.AppleTag apple)
-            {
-                if (m.TmdbId != null) apple.SetDashBox("com.cinemateca", "tmdb_id", m.TmdbId.Value.ToString());
-                apple.SetDashBox("com.cinemateca", "tmdb_collection_id", m.TmdbCollectionId?.ToString() ?? "");
-                apple.SetDashBox("com.cinemateca", "tmdb_collection", m.TmdbCollectionName ?? "");
-            }
-            f.Save();
-            return true;
-        }
-        catch (Exception ex) { AppPaths.Log($"Não foi possível gravar informações em {m.FilePath}: {ex.Message}"); return false; }
-    }
-
-    /// <summary>Grava título/ano no arquivo (usado pelo baixador).</summary>
-    public static bool WriteTitle(string path, string title, int? year, string? mime = null)
-    {
-        try
-        {
-            using var f = mime != null ? TagLib.File.Create(path, mime, TagLib.ReadStyle.Average) : TagLib.File.Create(path);
-            f.Tag.Title = title;
-            if (year != null) f.Tag.Year = (uint)year.Value;
-            f.Save();
-            return true;
-        }
-        catch (Exception ex) { AppPaths.Log($"Não foi possível gravar título em {path}: {ex.Message}"); return false; }
-    }
+    // A única escrita no arquivo é a avaliação (System.Rating), feita por ShellProperties.WriteRating.
 }

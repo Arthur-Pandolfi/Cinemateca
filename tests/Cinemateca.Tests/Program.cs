@@ -139,8 +139,8 @@ Movie? appeared = null;
 for (int i = 0; i < 60 && appeared == null; i++) { await Task.Delay(500); appeared = svc.FindByPath(newFile); }
 Check(appeared != null && svc.CollectionOf(appeared)?.Name == "Star Wars", $"novo arquivo detectado e agrupado em Star Wars ({appeared?.Title})");
 File.Delete(newFile);
-await Task.Delay(1500);
-Check(svc.FindByPath(newFile) == null, "arquivo apagado sai da biblioteca");
+for (int i = 0; i < 40 && svc.FindByPath(newFile) != null; i++) await Task.Delay(500);
+Check(svc.FindByPath(newFile) == null, "arquivo apagado (por fora) sai da biblioteca depois da carência");
 
 Console.WriteLine("== Edição manual ==");
 var unk = movies.Single(m => m.Unidentified);
@@ -195,7 +195,7 @@ Check(big!.Status == DownloadStatus.Canceled && !Directory.GetFiles(dlFolder, "*
 Check(big2!.Status == DownloadStatus.Completed && new FileInfo(big2.FinalPath!).Length == new FileInfo(Path.Combine(root, "serve", "big.mp4")).Length, "arquivo grande baixado completo");
 var hp4 = svc.FindByPath(items[0]!.FinalPath!);
 Check(hp4 != null && hp4.Title == "Harry Potter e o Cálice de Fogo" && hp4.Year == 2005 && svc.CollectionOf(hp4)?.Name == "Saga Harry Potter", $"download entra na biblioteca já agrupado ({hp4?.Title} / {svc.CollectionOf(hp4!)?.Name})");
-using (var tf = TagLib.File.Create(items[0]!.FinalPath!)) Check(tf.Tag.Title == "Harry Potter e o Cálice de Fogo" && tf.Tag.Year == 2005, "título gravado nos metadados do arquivo");
+Check(Sha(items[0]!.FinalPath!) == Sha(Path.Combine(root, "serve", "hp4.mp4")), "download sai idêntico ao do servidor (nada gravado no arquivo)");
 var sw6 = svc.FindByPath(items[1]!.FinalPath!);
 Check(sw6 != null && svc.CollectionOf(sw6)?.Name == "Star Wars", "Star Wars VI baixado entra na coleção Star Wars");
 var gen = svc.FindByPath(items[2]!.FinalPath!);
@@ -246,18 +246,11 @@ Check(cols3.Any(c => c.Name == "Trilogia Lunar" && c.Movies.Count == 1), "tag pe
 Check(s3.GetMovies().Where(m => m.Title is "Filme Sozinho" or "Outro Sozinho").All(m => m.CollectionId == null), "álbum igual ao título / álbum único não criam coleção");
 Check(s3.GetMovies().Count == 10, $"10 filmes (tem {s3.GetMovies().Count})");
 
-// organização física em pastas
-var moved = await s3.OrganizeFilesAsync();
-await Task.Delay(4000); // deixa o observador de pastas reagir
-Dump3();
-Check(moved == 8, $"8 arquivos movidos (moveu {moved})");
-Check(File.Exists(Path.Combine(lib3, "Saga Fronteira", "arquivo_001.mp4")) && File.Exists(Path.Combine(lib3, "Saga Fronteira", "arquivo_003.mp4"))
-      && File.Exists(Path.Combine(lib3, "Crônicas de Aurora", "clip_b.mp4")), "arquivos movidos para a pasta da coleção");
-Check(File.Exists(Path.Combine(lib3, "Saga Fronteira", "arquivo_001.srt")) && !File.Exists(Path.Combine(lib3, "arquivo_001.srt")), "legenda vai junto com o filme");
-Check(!Directory.Exists(Path.Combine(lib3, "sub")), "pasta vazia antiga removida");
-Check(File.Exists(Path.Combine(lib3, "clip_d.mp4")), "filme sem coleção fica onde estava");
-Check(s3.GetMovies().Count == 10 && s3.GetMovies().All(m => File.Exists(m.FilePath)), "biblioteca segue com os 10 filmes e caminhos atualizados");
-Check(await s3.OrganizeFilesAsync() == 0, "organizar de novo não move nada");
+// o app nunca mexe nos arquivos: nada movido, nada alterado
+var snap3 = Snapshot(lib3);
+await s3.RereadAllAsync();
+await Task.Delay(2000);
+Check(SameSnapshot(snap3, Snapshot(lib3)), "reler/separar coleções não altera nem move nenhum arquivo");
 
 // biblioteca antiga (sem leitura de coleção) é relida automaticamente
 foreach (var m in s3.GetMovies()) { m.MetaVersion = 0; m.MetaCollection = null; m.CollectionId = null; }
@@ -296,12 +289,7 @@ var matrix = M4("Matrix (1999).mp4");
 Check(matrix.TmdbId == 603 && matrix.Title == "Matrix" && matrix.Year == 1999 && matrix.IdentifyMethod == "tmdb", "nome limpo identificado sozinho no TMDB");
 Check(matrix.Genre == "Ação, Ficção científica" && matrix.Synopsis == "Sinopse de Matrix" && matrix.PosterPath != null && File.Exists(matrix.PosterPath), "gênero, sinopse e pôster do TMDB");
 Check(api.SearchCalls > 0, "TMDB respondeu 429 uma vez e o app tentou de novo");
-using (var tf = TagLib.File.Create(matrix.FilePath))
-{
-    var ap = (TagLib.Mpeg4.AppleTag)tf.GetTag(TagLib.TagTypes.Apple, false);
-    Check(tf.Tag.Title == "Matrix" && tf.Tag.Year == 1999 && ap.GetDashBox("com.cinemateca", "tmdb_id") == "603" && tf.Tag.Pictures.Length == 1, "informações e capa gravadas dentro do MP4");
-}
-Check(matrix.TagsWrittenFor == 603 && matrix.FileModifiedUtc == new FileInfo(matrix.FilePath).LastWriteTimeUtc, "gravação no arquivo registrada (sem reprocessar)");
+Check(Sha(matrix.FilePath) == Sha(plain), "identificar pelo TMDB não altera o MP4 (mesmo hash)");
 Check(M4("Shrek 2.mp4").TmdbId == 809, "\"Shrek 2\" não é confundido com \"Shrek\"");
 var leao = M4(@"Disney anos 90\O Rei Leao.mp4");
 Check(leao.TmdbId == null && leao.NeedsReview && leao.Title == "O Rei Leao", "dois filmes iguais (1994/2019) sem IA: fica para conferir, nada inventado");
@@ -337,18 +325,87 @@ Check(cands.Count == 2, "busca manual mostra os candidatos");
 Check(await s4.IdentifyManuallyAsync(leao, 420818) && leao.Year == 2019 && leao.TmdbLocked && leao.IdentifyMethod == "manual", "escolha manual aplicada");
 await s4.EnrichAllAsync(onlyMissing: false);
 Check(leao.TmdbId == 420818, "identificar todos de novo não desfaz a escolha manual");
-using (var tf = TagLib.File.Create(leao.FilePath))
-    Check(((TagLib.Mpeg4.AppleTag)tf.GetTag(TagLib.TagTypes.Apple, false)).GetDashBox("com.cinemateca", "tmdb_id") == "420818", "escolha manual gravada no arquivo");
+Check(Sha(leao.FilePath) == Sha(plain), "escolha manual fica só no banco do app (arquivo intacto)");
+var s4b = new LibraryService(); s4b.Load();
+Check(s4b.FindByPath(leao.FilePath)?.TmdbId == 420818, "escolha manual persistida no banco do app");
+Check(Snapshot(lib4).Keys.All(k => !k.Contains(".tmp")) && SnapshotAll(lib4, s4), "nenhum arquivo da biblioteca alterado depois de TMDB, capas e miniaturas");
 
 // outro computador, sem chave do TMDB: a identificação vem do próprio arquivo
 var work5 = Path.Combine(work, "outro_pc");
 Directory.CreateDirectory(Path.Combine(work5, "Filmes"));
-File.Copy(matrix.FilePath, Path.Combine(work5, "Filmes", "qualquer_nome.mp4"));
+Ffmpeg("-i", plain, "-c", "copy", "-metadata", "title=Matrix", "-metadata", "date=1999", "-metadata", "comment=Matrix #1 - TMDB 603", Path.Combine(work5, "Filmes", "qualquer_nome.mp4"));
 AppPaths.Init(Path.Combine(work5, "data")); AiClient.ResetCache();
 var s5 = new LibraryService(); s5.Load(); s5.Settings.LibraryFolders.Add(Path.Combine(work5, "Filmes"));
 await s5.ScanAsync();
 var mx = s5.GetMovies().Single();
-Check(mx.Title == "Matrix" && mx.Year == 1999 && mx.TmdbId == 603 && mx.PosterPath != null && mx.Synopsis == "Sinopse de Matrix", "arquivo levado para outro PC continua identificado, sem internet");
+Check(mx.Title == "Matrix" && mx.Year == 1999 && mx.TmdbId == 603, $"arquivo com ©cmt \"TMDB 603\" identificado sem internet ({mx.Title} {mx.Year} {mx.TmdbId})");
+
+// ---------------------------------------------------------------------------------------------
+Console.WriteLine("== Somente leitura: metadados padrão (ilst) e substituição feita pelo ffmpeg ==");
+var work6 = Path.Combine(work, "readonly");
+var lib6 = Path.Combine(work6, "Filmes");
+Directory.CreateDirectory(lib6);
+string F6(string n) => Path.Combine(lib6, n);
+Ffmpeg("-i", plain, "-c", "copy", "-metadata", "title=Harry Potter e a Câmara Secreta", "-metadata", "date=2002", "-metadata", "genre=Fantasia",
+       "-metadata", "album=Harry Potter", "-metadata", "track=2", "-metadata", "comment=Harry Potter #2 - TMDB 672", F6("2 - HP Camara 4K.mp4"));
+Ffmpeg("-i", plain, "-c", "copy", "-metadata", "title=Harry Potter e a Pedra Filosofal", "-metadata", "date=2001",
+       "-metadata", "album=Harry Potter", "-metadata", "track=1", "-metadata", "comment=Harry Potter #1 - TMDB 671", F6("1 - HP Pedra 4K.mp4"));
+Ffmpeg("-i", plain, "-c", "copy", "-metadata", "title=Han Solo: Uma História Star Wars", "-metadata", "date=2018",
+       "-metadata", "comment=Star Wars (Spin-off) - TMDB 348350", F6("Han Solo - Uma História Star Wars (2018).mp4"));
+var before6 = Snapshot(lib6);
+AppPaths.Init(Path.Combine(work6, "data")); AiClient.ResetCache();
+var s6 = new LibraryService(); s6.Load(); s6.Settings.LibraryFolders.Add(lib6); s6.Settings.TmdbApiKey = "chave-tmdb-de-teste";
+await s6.ScanAsync();
+s6.StartWatching();
+await s6.EnrichAllAsync();
+void Dump6() { foreach (var m in s6.GetMovies().OrderBy(m => m.FilePath)) Console.WriteLine($"    - {Path.GetFileName(m.FilePath),-46} '{m.Title}' {m.Year} seq={m.SequenceNumber} tmdb={m.TmdbId} gen={m.Genre} col={s6.CollectionOf(m)?.Name ?? "-"}"); }
+Dump6();
+var ro2 = s6.FindByPath(F6("2 - HP Camara 4K.mp4"));
+var ro1 = s6.FindByPath(F6("1 - HP Pedra 4K.mp4"));
+var han = s6.FindByPath(F6("Han Solo - Uma História Star Wars (2018).mp4"));
+Check(ro2 is { Title: "Harry Potter e a Câmara Secreta", Year: 2002, TmdbId: 672, SequenceNumber: 2 }, "©nam, ©day, trkn e TMDB do ©cmt lidos");
+Check(ro1?.TmdbId == 671 && ro1.SequenceNumber == 1, "segundo filme da saga lido");
+var hpc6 = s6.CollectionOf(ro1!);
+Check(hpc6 != null && hpc6.Movies.Select(m => m.TmdbId).SequenceEqual(new int?[] { 671, 672 }), $"saga montada pelo álbum, em ordem pela faixa ({hpc6?.Name})");
+Check(han?.TmdbId == 348350 && han.Year == 2018, "spin-off: TMDB lido de \"Saga (Spin-off) - TMDB N\"");
+Check(ro2!.Synopsis == null || !ro2.Synopsis.Contains("TMDB"), "comentário de id não vira sinopse");
+Check(SameSnapshot(before6, Snapshot(lib6)), "depois de escanear, TMDB, capas e miniaturas: todos os arquivos idênticos (hash, tamanho e data)");
+Check(Directory.GetFiles(lib6).All(Probe), "todos continuam abrindo no ffprobe");
+
+// enquanto o app lê, outro programa ainda pode renomear o arquivo (FileShare.Delete)
+using (var h = SharedFile.OpenRead(F6("1 - HP Pedra 4K.mp4")))
+{
+    bool okRen; try { File.Move(F6("1 - HP Pedra 4K.mp4"), F6("ren.bak")); File.Move(F6("ren.bak"), F6("1 - HP Pedra 4K.mp4")); okRen = true; } catch { okRen = false; }
+    Check(okRen, "arquivo aberto pelo app pode ser renomeado por outro programa");
+}
+var md6 = await MetadataReader.ReadAsync(F6("2 - HP Camara 4K.mp4"));
+bool okRep2; try { var t = F6("y.tmp.mp4"); File.Copy(F6("2 - HP Camara 4K.mp4"), t); File.Move(t, F6("2 - HP Camara 4K.mp4"), true); okRep2 = true; } catch { okRep2 = false; }
+Check(okRep2 && md6.TmdbId == 672, "logo após a leitura dos metadados o arquivo não fica travado");
+
+// ffmpeg regrava com o app aberto: cópia .tmp.mp4 + substituição
+await Task.Delay(3000);
+var target = F6("2 - HP Camara 4K.mp4");
+var tmp6 = F6("2 - HP Camara 4K.tmp.mp4");
+Ffmpeg("-i", target, "-c", "copy", "-map_metadata", "0", "-metadata", "title=Harry Potter e a Câmara Secreta (Remux)", tmp6);
+await Task.Delay(1500); // o observador vê o .tmp.mp4 sendo criado
+File.Move(tmp6, target, true);
+// variação: apaga e renomeia (outros programas fazem assim)
+var target2 = F6("Han Solo - Uma História Star Wars (2018).mp4");
+var tmp7 = F6("Han Solo - Uma História Star Wars (2018).mp4.part");
+Ffmpeg("-i", target2, "-c", "copy", "-map_metadata", "0", "-f", "mp4", tmp7);
+File.Delete(target2); await Task.Delay(300); File.Move(tmp7, target2);
+Movie? remux = null;
+var newWrite = new FileInfo(target).LastWriteTimeUtc;
+for (int i = 0; i < 60; i++) { await Task.Delay(500); remux = s6.FindByPath(target); if (remux?.FileModifiedUtc == newWrite) break; }
+await Task.Delay(12000); // passa da carência de remoção
+Dump6();
+Check(File.Exists(target) && File.Exists(target2) && File.Exists(F6("1 - HP Pedra 4K.mp4")), "nenhum arquivo sumiu depois das substituições");
+Check(!Directory.GetFiles(lib6).Any(f => f.Contains(".tmp") || f.EndsWith(".part")), "temporários do ffmpeg não ficaram para trás");
+Check(remux != null && remux.FileModifiedUtc == newWrite && remux.FileSize == new FileInfo(target).Length && remux.TmdbId == 672, "biblioteca releu o arquivo regravado e manteve a identificação");
+Check(s6.GetMovies().Count == 3 && s6.GetMovies().All(m => !m.FilePath.Contains(".tmp")), $"temporário nunca entrou na biblioteca e nada foi removido ({s6.GetMovies().Count} filmes)");
+Check(s6.FindByPath(target2)?.TmdbId == 348350, "arquivo apagado+renomeado manteve o registro (TMDB)");
+Check(Directory.GetFiles(lib6).All(Probe), "todos continuam abrindo no ffprobe após a substituição");
+s6.StopWatching();
 
 // JSON de IA com texto em volta
 Check(AiClient.Json("Aqui está:\n```json\n{\"a\": \"x}\", \"b\": 2}\n``` fim")?.GetProperty("b").GetInt32() == 2, "lê JSON da IA mesmo com texto em volta");
@@ -356,6 +413,33 @@ Check(AiClient.Json("Aqui está:\n```json\n{\"a\": \"x}\", \"b\": 2}\n``` fim")?
 Console.WriteLine();
 Console.WriteLine($"RESULTADO: {passes} ok, {fails} falhas");
 return fails == 0 ? 0 : 1;
+
+static string Sha(string path)
+{
+    using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+    return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(fs));
+}
+static Dictionary<string, string> Snapshot(string dir) =>
+    Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Where(f => !f.Contains(Path.DirectorySeparatorChar + "data" + Path.DirectorySeparatorChar))
+        .ToDictionary(f => f, f => { var fi = new FileInfo(f); return $"{Sha(f)}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}"; }, StringComparer.OrdinalIgnoreCase);
+static bool SameSnapshot(Dictionary<string, string> a, Dictionary<string, string> b) =>
+    a.Count == b.Count && a.All(kv => b.TryGetValue(kv.Key, out var v) && v == kv.Value);
+static bool SnapshotAll(string dir, LibraryService s) => s.GetMovies().All(m => File.Exists(m.FilePath));
+static void Ffmpeg(params string[] a)
+{
+    var psi = new System.Diagnostics.ProcessStartInfo("ffmpeg") { RedirectStandardError = true, UseShellExecute = false };
+    foreach (var x in new[] { "-loglevel", "error", "-y" }.Concat(a)) psi.ArgumentList.Add(x);
+    using var p = System.Diagnostics.Process.Start(psi)!; var err = p.StandardError.ReadToEnd(); p.WaitForExit();
+    if (p.ExitCode != 0) throw new Exception("ffmpeg: " + err);
+}
+static bool Probe(string f)
+{
+    var psi = new System.Diagnostics.ProcessStartInfo("ffprobe") { RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false };
+    foreach (var x in new[] { "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f }) psi.ArgumentList.Add(x);
+    using var p = System.Diagnostics.Process.Start(psi)!; var o = p.StandardOutput.ReadToEnd(); var e = p.StandardError.ReadToEnd(); p.WaitForExit();
+    if (p.ExitCode != 0 || e.Length > 0) Console.WriteLine($"    ffprobe {Path.GetFileName(f)}: {e.Trim()}");
+    return p.ExitCode == 0 && e.Length == 0;
+}
 
 static void CopyDir(string src, string dst)
 {

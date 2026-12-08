@@ -143,10 +143,6 @@ public class AppSettings
     public int Volume { get; set; } = 100;
     public bool AutoPlayNext { get; set; } = true;
     public bool TrayHintShown { get; set; }
-    /// <summary>Move os arquivos para uma subpasta com o nome da coleção.</summary>
-    public bool OrganizeFiles { get; set; }
-    /// <summary>Grava título, ano, sinopse, gênero, capa e id do TMDB dentro do MP4 depois de identificar.</summary>
-    public bool WriteTagsToFile { get; set; } = true;
     public bool AiEnabled { get; set; }
     public string? AiBaseUrl { get; set; }
     public string? AiApiKey { get; set; }

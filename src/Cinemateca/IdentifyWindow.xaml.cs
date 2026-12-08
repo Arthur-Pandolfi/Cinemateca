@@ -87,7 +87,7 @@ public partial class IdentifyWindow : Wpf.Ui.Controls.FluentWindow
     {
         if (Results.SelectedItem is not Item it) return;
         ChooseButton.IsEnabled = false; SearchButton.IsEnabled = false;
-        StatusText.Text = "Aplicando informações" + (App.Library.Settings.WriteTagsToFile && MetadataReader.CanWriteTags(_m.FilePath) ? " e gravando no arquivo..." : "...");
+        StatusText.Text = "Aplicando informações...";
         try
         {
             if (await App.Library.IdentifyManuallyAsync(_m, it.C.Id)) { Changed = true; DialogResult = true; return; }

@@ -68,11 +68,9 @@
                 <ui:Card Padding="18">
                     <StackPanel>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource FaintText}" Margin="0,0,0,10"
-                                   Text="O app lê os metadados de cada MP4 (título, ano, álbum/coleção, série, número da faixa/episódio e gênero) e separa os filmes em coleções automaticamente. Se quiser, ele também move os arquivos para uma subpasta com o nome da coleção (as legendas vão junto)." />
-                        <CheckBox x:Name="OrganizeCheck" Content="Mover os arquivos para uma pasta por coleção automaticamente" Checked="Organize_Changed" Unchecked="Organize_Changed" />
-                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <ui:Button Icon="{ui:SymbolIcon FolderArrowRight24}" Content="Organizar pastas agora" Click="OrganizeNow_Click" />
-                            <ui:Button Icon="{ui:SymbolIcon ArrowSync24}" Content="Reler metadados de todos" Margin="8,0,0,0" Click="Reread_Click" />
+                                   Text="O app lê os metadados de cada MP4 (título, ano, álbum/coleção, série, número da faixa/episódio e gênero) e separa os filmes em coleções automaticamente. Os arquivos de vídeo nunca são alterados, movidos ou renomeados: tudo o que o app descobre fica no banco de dados dele." />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,0">
+                            <ui:Button Icon="{ui:SymbolIcon ArrowSync24}" Content="Reler metadados de todos" Click="Reread_Click" />
                         </StackPanel>
                         <TextBlock x:Name="OrganizeInfo" Foreground="{StaticResource FaintText}" Margin="0,10,0,0" TextWrapping="Wrap" />
                     </StackPanel>
@@ -124,9 +122,6 @@
                             <ui:PasswordBox x:Name="TmdbBox" PlaceholderText="Chave da API (v3) ou token de leitura (v4)" />
                         </DockPanel>
                         <TextBlock x:Name="TmdbStatus" Margin="0,8,0,0" TextWrapping="Wrap" />
-                        <CheckBox x:Name="WriteTagsCheck" Margin="0,12,0,0" Checked="WriteTags_Changed" Unchecked="WriteTags_Changed"
-                                  Content="Gravar as informações dentro do arquivo MP4 (título, ano, sinopse, capa e id do TMDB)" />
-                        <TextBlock Text="(Assim o filme continua identificado se você mover o arquivo ou levar para outro computador.)" FontSize="12" Foreground="{StaticResource FaintText}" Margin="28,0,0,0" TextWrapping="Wrap" />
                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                             <ui:Button x:Name="IdentifyAllButton" Icon="{ui:SymbolIcon Search24}" Content="Identificar os que faltam" Click="IdentifyMissing_Click" />
                             <ui:Button x:Name="ReidentifyAllButton" Icon="{ui:SymbolIcon ArrowSync24}" Content="Identificar todos de novo" Margin="8,0,0,0" Click="IdentifyAll_Click" />

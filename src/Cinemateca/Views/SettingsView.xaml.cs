@@ -32,8 +32,6 @@ public partial class SettingsView : UserControl, IRefreshable
         if (string.IsNullOrEmpty(TmdbBox.Password)) TmdbBox.Password = s.TmdbApiKey ?? "";
         TrayCheck.IsChecked = s.MinimizeToTray;
         NextCheck.IsChecked = s.AutoPlayNext;
-        OrganizeCheck.IsChecked = s.OrganizeFiles;
-        WriteTagsCheck.IsChecked = s.WriteTagsToFile;
         AiCheck.IsChecked = s.AiEnabled;
         if (string.IsNullOrEmpty(AiUrlBox.Text)) AiUrlBox.Text = s.AiBaseUrl ?? AiClient.DefaultBaseUrl;
         if (string.IsNullOrEmpty(AiKeyBox.Password)) AiKeyBox.Password = s.AiApiKey ?? "";
@@ -89,27 +87,6 @@ public partial class SettingsView : UserControl, IRefreshable
         App.Library.SaveSettings();
     }
 
-    async void Organize_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_loading) return;
-        App.Library.Settings.OrganizeFiles = OrganizeCheck.IsChecked == true;
-        App.Library.SaveSettings();
-        if (App.Library.Settings.OrganizeFiles) await RunOrganize();
-    }
-
-    async void OrganizeNow_Click(object sender, RoutedEventArgs e)
-    {
-        ((Button)sender).IsEnabled = false;
-        try { await RunOrganize(); } finally { ((Button)sender).IsEnabled = true; }
-    }
-
-    async Task RunOrganize()
-    {
-        OrganizeInfo.Text = "Organizando...";
-        var n = await App.Library.OrganizeFilesAsync();
-        OrganizeInfo.Text = n == 0 ? "Tudo já está organizado (ou os arquivos estão em uso)." : n == 1 ? "1 arquivo movido." : $"{n} arquivos movidos.";
-    }
-
     async void Reread_Click(object sender, RoutedEventArgs e)
     {
         ((Button)sender).IsEnabled = false;
@@ -145,13 +122,6 @@ public partial class SettingsView : UserControl, IRefreshable
         TmdbStatus.Text = "✔ Chave válida! Buscando informações dos filmes em segundo plano...";
         _ = Task.Run(() => App.Library.EnrichAllAsync(onlyMissing: true));
         IdentifyAllButton.IsEnabled = ReidentifyAllButton.IsEnabled = true;
-    }
-
-    void WriteTags_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_loading) return;
-        App.Library.Settings.WriteTagsToFile = WriteTagsCheck.IsChecked == true;
-        App.Library.SaveSettings();
     }
 
     void IdentifyMissing_Click(object sender, RoutedEventArgs e)

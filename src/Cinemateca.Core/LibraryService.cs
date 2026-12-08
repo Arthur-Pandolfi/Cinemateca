@@ -11,6 +11,26 @@ public class LibraryService
 
     public static bool IsVideo(string path) => VideoExtensions.Contains(Path.GetExtension(path));
 
+    /// <summary>
+    /// Vídeo que faz parte da biblioteca: exclui arquivos temporários/parciais de outros programas
+    /// (ffmpeg "x.tmp.mp4", downloads ".part", "~x.mp4", ".partial", ".crdownload" etc.).
+    /// </summary>
+    public static bool IsLibraryVideo(string path)
+    {
+        if (!IsVideo(path)) return false;
+        var name = Path.GetFileName(path);
+        if (name.StartsWith("~") || name.StartsWith(".")) return false;
+        var stem = Path.GetFileNameWithoutExtension(name);
+        var inner = Path.GetExtension(stem).ToLowerInvariant();
+        return inner is not (".tmp" or ".temp" or ".part" or ".partial" or ".crdownload" or ".download" or ".incomplete" or ".bak");
+    }
+
+    static bool IsTempName(string path)
+    {
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        return ext is ".tmp" or ".temp" or ".part" or ".partial" or ".crdownload" or ".download" or ".incomplete" || (IsVideo(path) && !IsLibraryVideo(path));
+    }
+
     public LibraryData Data { get; private set; } = new();
     public AppSettings Settings { get; private set; } = new();
     public readonly object Sync = new();
@@ -26,9 +46,6 @@ public class LibraryService
     readonly List<FileSystemWatcher> _watchers = new();
     static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
     int _pending;
-    readonly SemaphoreSlim _orgLock = new(1, 1);
-    /// <summary>Arquivos sendo movidos pela organização (não remover da biblioteca enquanto isso).</summary>
-    readonly ConcurrentDictionary<string, byte> _moving = new(StringComparer.OrdinalIgnoreCase);
 
     public int PendingCount => _pending;
 
@@ -89,7 +106,7 @@ public class LibraryService
         Status?.Invoke("Procurando vídeos...");
         // remove filmes cujo arquivo sumiu
         List<Movie> gone;
-        lock (Sync) gone = Data.Movies.Where(m => !File.Exists(m.FilePath) && !_moving.ContainsKey(m.FilePath) && DriveAvailable(m.FilePath)).ToList();
+        lock (Sync) gone = Data.Movies.Where(m => !File.Exists(m.FilePath) && DriveAvailable(m.FilePath)).ToList();
         if (gone.Count > 0) { lock (Sync) { foreach (var g in gone) Data.Movies.Remove(g); CollectionBuilder.Rebuild(Data); } Save(); RaiseChanged(); }
 
         var tasks = new List<Task<Movie?>>();
@@ -98,7 +115,7 @@ public class LibraryService
         {
             if (!Directory.Exists(folder)) continue;
             IEnumerable<string> files;
-            try { files = Directory.EnumerateFiles(folder, "*", opts).Where(IsVideo).ToList(); } catch { continue; }
+            try { files = Directory.EnumerateFiles(folder, "*", opts).Where(IsLibraryVideo).ToList(); } catch { continue; }
             foreach (var f in files)
             {
                 var existing = FindByPath(f);
@@ -156,7 +173,7 @@ public class LibraryService
 
     async Task<Movie?> ProcessAsync(string path, string? titleHint, bool force)
     {
-        if (!File.Exists(path) || !IsVideo(path)) return null;
+        if (!File.Exists(path) || !IsLibraryVideo(path)) return null;
         var fi = new FileInfo(path);
         if (fi.Length == 0) return null;
         var existing = FindByPath(path);
@@ -187,7 +204,7 @@ public class LibraryService
         // identificação gravada no arquivo (por este app ou outro programa, ex.: "TMDB 671" nos comentários)
         if (md.TmdbId != null && movie.TmdbId == null)
         {
-            movie.TmdbId = md.TmdbId; movie.TagsWrittenFor = md.TmdbId;
+            movie.TmdbId = md.TmdbId;
             movie.TmdbCollectionId ??= md.TmdbCollectionId;
             if (!string.IsNullOrWhiteSpace(md.TmdbCollectionName)) movie.TmdbCollectionName ??= md.TmdbCollectionName;
         }
@@ -252,7 +269,6 @@ public class LibraryService
             }
             catch (Exception ex) { AppPaths.Log("Capas: " + ex.Message); }
         }
-        await WriteTagsIfNeededAsync(movie);
 
         lock (Sync)
         {
@@ -267,7 +283,6 @@ public class LibraryService
         }
         Save();
         RaiseChanged();
-        if (Settings.OrganizeFiles) _ = OrganizeFilesAsync();
         return movie;
     }
 
@@ -328,8 +343,7 @@ public class LibraryService
         }
         if (byUser)
         {
-            await WriteTagsIfNeededAsync(movie);
-            Commit();
+                Commit();
         }
     }
 
@@ -433,29 +447,6 @@ public class LibraryService
         return true;
     }
 
-    /// <summary>Grava no MP4 as informações do TMDB (uma vez por identificação).</summary>
-    async Task WriteTagsIfNeededAsync(Movie movie)
-    {
-        if (!Settings.WriteTagsToFile || movie.TmdbId == null || movie.TagsWrittenFor == movie.TmdbId) return;
-        if (!MetadataReader.CanWriteTags(movie.FilePath)) return;
-        var path = movie.FilePath;
-        var ok = await Task.Run(() =>
-        {
-            // arquivo tocando ou sendo copiado: tenta de novo na próxima varredura
-            try { using var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None); } catch { return false; }
-            return MetadataReader.WriteMovieTags(movie, movie.PosterPath);
-        });
-        if (!ok) return;
-        var fi = new FileInfo(path);
-        lock (Sync)
-        {
-            movie.TagsWrittenFor = movie.TmdbId;
-            // o arquivo mudou por nossa causa: não reprocessar
-            movie.FileSize = fi.Length;
-            movie.FileModifiedUtc = fi.LastWriteTimeUtc;
-        }
-    }
-
     /// <summary>Identifica (de novo) todos os filmes ainda não escolhidos manualmente.</summary>
     public Task EnrichAllAsync(bool onlyMissing = false) =>
         EnrichAsync(m => !onlyMissing || m.TmdbId == null);
@@ -482,7 +473,6 @@ public class LibraryService
             Status?.Invoke($"Identificando {++i}/{list.Count}: {m.Title}...");
             m.TmdbChecked = false;
             await EnrichFromTmdbAsync(m);
-            await WriteTagsIfNeededAsync(m);
             if (i % 10 == 0) { lock (Sync) CollectionBuilder.Rebuild(Data); Save(); RaiseChanged(); }
         }
         lock (Sync) CollectionBuilder.Rebuild(Data);
@@ -505,10 +495,12 @@ public class LibraryService
                     NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.Size | NotifyFilters.LastWrite,
                     InternalBufferSize = 64 * 1024
                 };
+                // Nada aqui apaga, move ou altera arquivos: os eventos só atualizam a biblioteca do app.
                 w.Created += (_, e) => OnFileAppeared(e.FullPath);
-                w.Changed += (_, e) => { if (IsVideo(e.FullPath) && FindByPath(e.FullPath) == null) OnFileAppeared(e.FullPath); };
-                w.Renamed += (_, e) => { OnFileGone(e.OldFullPath); OnFileAppeared(e.FullPath); };
-                w.Deleted += (_, e) => OnFileGone(e.FullPath);
+                w.Changed += (_, e) => { if (IsLibraryVideo(e.FullPath)) OnFileAppeared(e.FullPath); };
+                // "x.tmp.mp4" → "x.mp4" (substituição feita pelo ffmpeg etc.): só relê o destino
+                w.Renamed += (_, e) => { if (!IsTempName(e.OldFullPath)) OnFileGone(e.OldFullPath); OnFileAppeared(e.FullPath); };
+                w.Deleted += (_, e) => { if (!IsTempName(e.FullPath)) OnFileGone(e.FullPath); };
                 w.Error += (_, e) => { AppPaths.Log("Watcher: " + e.GetException().Message); _ = Task.Run(async () => { await Task.Delay(3000); StartWatching(); _ = ScanAsync(); }); };
                 w.EnableRaisingEvents = true;
                 _watchers.Add(w);
@@ -528,39 +520,72 @@ public class LibraryService
     void OnFileAppeared(string path)
     {
         if (Directory.Exists(path)) { _ = Task.Run(async () => { await Task.Delay(1500); await ScanAsync(); }); return; }
-        if (!IsVideo(path)) return;
+        if (!IsLibraryVideo(path)) return;
         if (!_appearing.TryAdd(path, 0)) return;
         _ = Task.Run(async () =>
         {
             try
             {
-                await Task.Delay(1500);
-                // espera a cópia terminar (arquivo destravado)
-                var until = DateTime.Now.AddHours(3);
-                while (DateTime.Now < until)
-                {
-                    if (!File.Exists(path)) return;
-                    try { using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read); break; }
-                    catch (IOException) { await Task.Delay(2000); }
-                    catch (UnauthorizedAccessException) { await Task.Delay(2000); }
-                }
+                if (!await WaitStableAsync(path)) return;
+                // alterado por outro programa (ex.: metadados regravados): relê; senão só confere
                 await EnqueueFile(path);
             }
             finally { _appearing.TryRemove(path, out _); }
         });
     }
 
+    /// <summary>
+    /// Espera o arquivo parar de mudar (tamanho e data iguais por alguns segundos) sem travá-lo:
+    /// só consulta os atributos, e no fim abre em modo leitura compartilhada (ReadWrite|Delete).
+    /// </summary>
+    public static async Task<bool> WaitStableAsync(string path, int stableMs = 3000, int pollMs = 1000, TimeSpan? max = null)
+    {
+        var until = DateTime.UtcNow + (max ?? TimeSpan.FromHours(3));
+        long lastLen = -1; DateTime lastWrite = default; var stableSince = DateTime.UtcNow;
+        while (DateTime.UtcNow < until)
+        {
+            await Task.Delay(pollMs);
+            FileInfo fi;
+            try { fi = new FileInfo(path); if (!fi.Exists) return false; } catch { return false; }
+            if (fi.Length != lastLen || fi.LastWriteTimeUtc != lastWrite)
+            { lastLen = fi.Length; lastWrite = fi.LastWriteTimeUtc; stableSince = DateTime.UtcNow; continue; }
+            if (fi.Length == 0 || (DateTime.UtcNow - stableSince).TotalMilliseconds < stableMs) continue;
+            try { using var fs = SharedFile.OpenRead(path); return true; }
+            catch (IOException) { stableSince = DateTime.UtcNow; }
+            catch (UnauthorizedAccessException) { stableSince = DateTime.UtcNow; }
+        }
+        return false;
+    }
+
+    readonly ConcurrentDictionary<string, byte> _goneChecks = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Arquivo removido/renomeado: só tira da biblioteca do app (nunca apaga nada no disco), e só
+    /// depois de alguns segundos — numa substituição (apaga + renomeia) o arquivo volta e o
+    /// registro (TMDB, progresso, correções) é mantido.
+    /// </summary>
     void OnFileGone(string path)
     {
-        bool removed = false;
-        lock (Sync)
+        if (!_goneChecks.TryAdd(path, 0)) return;
+        _ = Task.Run(async () =>
         {
-            var prefix = path.TrimEnd('\\') + "\\";
-            removed = Data.Movies.RemoveAll(m => (string.Equals(m.FilePath, path, StringComparison.OrdinalIgnoreCase) || m.FilePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) && !File.Exists(m.FilePath) && !_moving.ContainsKey(m.FilePath)) > 0;
-            if (removed) CollectionBuilder.Rebuild(Data);
-        }
-        if (removed) { Save(); RaiseChanged(); }
+            try
+            {
+                await Task.Delay(GoneGraceMs);
+                bool removed;
+                lock (Sync)
+                {
+                    var prefix = path.TrimEnd('\\') + "\\";
+                    removed = Data.Movies.RemoveAll(m => (string.Equals(m.FilePath, path, StringComparison.OrdinalIgnoreCase) || m.FilePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) && !File.Exists(m.FilePath)) > 0;
+                    if (removed) CollectionBuilder.Rebuild(Data);
+                }
+                if (removed) { Save(); RaiseChanged(); }
+            }
+            finally { _goneChecks.TryRemove(path, out _); }
+        });
     }
+
+    public int GoneGraceMs { get; set; } = 10000;
 
     // ---------------- pastas ----------------
 
@@ -599,117 +624,6 @@ public class LibraryService
     {
         if (rebuild) lock (Sync) CollectionBuilder.Rebuild(Data);
         Save(); RaiseChanged();
-        if (Settings.OrganizeFiles) _ = OrganizeFilesAsync();
-    }
-
-    // ---------------- organização dos arquivos em pastas ----------------
-
-    static readonly string[] SidecarExt = { ".srt", ".vtt", ".ass", ".ssa", ".sub", ".idx", ".nfo" };
-
-    /// <summary>
-    /// Move cada filme que pertence a uma coleção para "&lt;pasta da biblioteca&gt;\&lt;nome da coleção&gt;\",
-    /// levando junto legendas com o mesmo nome. Filmes sem coleção ficam onde estão.
-    /// </summary>
-    public async Task<int> OrganizeFilesAsync()
-    {
-        await _orgLock.WaitAsync();
-        try
-        {
-            var plan = new List<(Movie Movie, string Root, string Dir)>();
-            lock (Sync)
-            {
-                foreach (var c in Data.Collections)
-                {
-                    var folder = TextUtil.SafeFileName(c.Name);
-                    if (string.IsNullOrWhiteSpace(folder)) continue;
-                    foreach (var m in c.Movies)
-                    {
-                        var root = RootOf(m.FilePath);
-                        if (root == null) continue;
-                        var dir = Path.Combine(root, folder);
-                        if (!string.Equals(Path.GetDirectoryName(m.FilePath), dir, StringComparison.OrdinalIgnoreCase))
-                            plan.Add((m, root, dir));
-                    }
-                }
-            }
-            int moved = 0;
-            foreach (var (m, root, dir) in plan)
-                if (await Task.Run(() => MoveMovie(m, root, dir))) moved++;
-            if (moved > 0)
-            {
-                Save(); RaiseChanged();
-                AppPaths.Log($"Organização: {moved} arquivo(s) movido(s).");
-            }
-            return moved;
-        }
-        finally { _orgLock.Release(); }
-    }
-
-    string? RootOf(string path) =>
-        Settings.LibraryFolders
-            .Select(f => f.TrimEnd('\\'))
-            .Where(f => path.StartsWith(f + "\\", StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(f => f.Length).FirstOrDefault();
-
-    bool MoveMovie(Movie m, string root, string dir)
-    {
-        var src = m.FilePath;
-        if (!File.Exists(src)) return false;
-        // arquivo em uso (tocando ou ainda copiando): tenta de novo numa próxima vez
-        try { using var fs = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.None); }
-        catch { return false; }
-        var srcBase = Path.GetFileNameWithoutExtension(src);
-        var srcDir = Path.GetDirectoryName(src)!;
-        List<string> sidecars;
-        try
-        {
-            sidecars = Directory.EnumerateFiles(srcDir, srcBase + ".*")
-                .Where(f => SidecarExt.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)).ToList();
-        }
-        catch { sidecars = new(); }
-        try { Directory.CreateDirectory(dir); } catch (Exception ex) { AppPaths.Log($"Não foi possível criar {dir}: {ex.Message}"); return false; }
-
-        var dest = Path.Combine(dir, Path.GetFileName(src));
-        for (int i = 2; File.Exists(dest); i++) dest = Path.Combine(dir, $"{srcBase} ({i}){Path.GetExtension(src)}");
-        var destBase = Path.GetFileNameWithoutExtension(dest);
-
-        _moving[dest] = 0;
-        lock (Sync) m.FilePath = dest;
-        try { File.Move(src, dest); }
-        catch (Exception ex)
-        {
-            lock (Sync) m.FilePath = src;
-            _moving.TryRemove(dest, out _);
-            AppPaths.Log($"Não foi possível mover {src}: {ex.Message}");
-            return false;
-        }
-        foreach (var sc in sidecars)
-        {
-            try
-            {
-                var rest = Path.GetFileName(sc)[srcBase.Length..]; // ".pt.srt", ".srt"...
-                var to = Path.Combine(dir, destBase + rest);
-                if (!File.Exists(to)) File.Move(sc, to);
-            }
-            catch (Exception ex) { AppPaths.Log($"Legenda não movida {sc}: {ex.Message}"); }
-        }
-        TryDeleteEmptyDirs(srcDir, root);
-        _ = Task.Delay(15000).ContinueWith(_ => _moving.TryRemove(dest, out byte _));
-        return true;
-    }
-
-    static void TryDeleteEmptyDirs(string dir, string root)
-    {
-        try
-        {
-            while (dir.Length > root.Length && dir.StartsWith(root, StringComparison.OrdinalIgnoreCase)
-                   && Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
-            {
-                Directory.Delete(dir);
-                dir = Path.GetDirectoryName(dir)!;
-            }
-        }
-        catch { }
     }
 
     public void UpdateMovieInfo(Movie m, string title, int? year, string? synopsis)
