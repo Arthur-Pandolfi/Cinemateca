@@ -5,6 +5,8 @@
     <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Padding="28,0,12,20">
         <StackPanel>
             <DockPanel Margin="0,8,16,4">
+                <ui:Button x:Name="AutoIdButton" DockPanel.Dock="Right" Appearance="Primary" Icon="{ui:SymbolIcon Sparkle24}" Content="Identificar automaticamente"
+                           Margin="12,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" Click="AutoId_Click" />
                 <ComboBox x:Name="SortBox" DockPanel.Dock="Right" Width="200" VerticalAlignment="Center" SelectionChanged="Sort_Changed">
                     <ComboBoxItem Content="Ordenar: Título" IsSelected="True" />
                     <ComboBoxItem Content="Ordenar: Ano" />

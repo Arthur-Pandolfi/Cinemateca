@@ -62,7 +62,11 @@ public partial class App : Application
         // inicializa o LibVLC em segundo plano e varre as pastas
         Task.Run(() => { try { _ = Vlc.Lib; } catch (Exception ex) { AppPaths.Log("LibVLC: " + ex); } });
         Library.StartWatching();
-        _ = Library.ScanAsync();
+        _ = Task.Run(async () =>
+        {
+            await Library.ScanAsync();
+            await Library.RefreshArtworkAsync(); // sempre busca as capas de novo ao abrir
+        });
     }
 
     void OnDownloadCompleted(DownloadItem it)

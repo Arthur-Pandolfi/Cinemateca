@@ -58,6 +58,7 @@ public partial class MovieGridView : UserControl, IRefreshable
         }).ToList();
         List.ItemsSource = arr;
         if (_mode != Mode.Unidentified) Sub.Text = arr.Count == 1 ? "1 filme" : $"{arr.Count} filmes";
+        AutoIdButton.Visibility = _mode == Mode.Unidentified && arr.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Visibility = arr.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Text = _mode switch
         {
@@ -65,5 +66,24 @@ public partial class MovieGridView : UserControl, IRefreshable
             Mode.Search => "Nada encontrado.",
             _ => "Nenhum filme ainda. Adicione uma pasta em Configurações ou baixe vídeos na aba Baixar."
         };
+    }
+
+    async void AutoId_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(App.Library.Settings.TmdbApiKey))
+        {
+            if (await Dialogs.Confirm("Identificação automática", "Para identificar automaticamente é preciso uma chave gratuita do TMDB. Abrir as configurações agora?", "Abrir configurações"))
+                App.Shell.SelectNav("settings");
+            return;
+        }
+        AutoIdButton.IsEnabled = false;
+        AutoIdButton.Content = "Identificando...";
+        try { await Task.Run(() => App.Library.EnrichUnidentifiedAsync()); }
+        finally
+        {
+            AutoIdButton.IsEnabled = true;
+            AutoIdButton.Content = "Identificar automaticamente";
+            Refresh();
+        }
     }
 }

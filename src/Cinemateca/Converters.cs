@@ -32,6 +32,8 @@ public class ImageConverter : IValueConverter
         catch { return null; }
     }
 
+    public static void ClearCache() => Cache.Clear();
+
     public object? Convert(object value, Type targetType, object parameter, CultureInfo culture) => Load(value as string, DecodeWidth);
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }

@@ -231,6 +231,21 @@ public class LibraryService
 
         if (!movie.TmdbChecked && !movie.TmdbLocked && !string.IsNullOrWhiteSpace(Settings.TmdbApiKey))
             await EnrichFromTmdbAsync(movie);
+        else if (movie.TmdbId != null && Tmdb is { } tmdb)
+        {
+            // filme novo (ou arquivo alterado) já identificado: busca as capas de novo
+            try
+            {
+                var urls = await tmdb.ImagesAsync(movie.TmdbId.Value);
+                if (urls != null)
+                {
+                    var (p, b) = await DownloadArtworkAsync(movie, urls.Value.Poster, urls.Value.Backdrop);
+                    if (p != null) movie.PosterPath = p;
+                    if (b != null) movie.BackdropPath = b;
+                }
+            }
+            catch (Exception ex) { AppPaths.Log("Capas: " + ex.Message); }
+        }
         await WriteTagsIfNeededAsync(movie);
 
         lock (Sync)
@@ -276,9 +291,7 @@ public class LibraryService
     /// <summary>Aplica os dados de um filme do TMDB (automático ou escolhido em "Identificar").</summary>
     public async Task ApplyMatchAsync(Movie movie, TmdbClient.Result r, bool byUser, string method)
     {
-        string? poster = null;
-        if (!movie.UserSetPoster && r.PosterUrl != null && (byUser || movie.PosterPath == null || !File.Exists(movie.PosterPath)))
-            poster = await TmdbClient.DownloadImageAsync(r.PosterUrl, Path.Combine(AppPaths.PostersDir, movie.Id + "_tmdb" + r.Id));
+        var (poster, backdrop) = await DownloadArtworkAsync(movie, r.PosterUrl, r.BackdropUrl);
         lock (Sync)
         {
             movie.TmdbId = r.Id;
@@ -305,6 +318,7 @@ public class LibraryService
             movie.Unidentified = false;
             if (byUser) { movie.TmdbLocked = true; movie.UserEditedInfo = true; }
             if (poster != null) movie.PosterPath = poster;
+            if (backdrop != null) movie.BackdropPath = backdrop;
         }
         if (byUser)
         {
@@ -312,6 +326,86 @@ public class LibraryService
             Commit();
         }
     }
+
+    // ---------------- capas (cache de imagens) ----------------
+
+    static string CachePoster(Movie m) => Path.Combine(AppPaths.ImageCacheDir, m.Id + "_capa.jpg");
+    static string CacheBackdrop(Movie m) => Path.Combine(AppPaths.ImageCacheDir, m.Id + "_fundo.jpg");
+
+    /// <summary>Baixa a capa (em pé) e o fundo (deitado) para o cache. A capa escolhida pelo usuário não é trocada.</summary>
+    async Task<(string? Poster, string? Backdrop)> DownloadArtworkAsync(Movie movie, string? posterUrl, string? backdropUrl)
+    {
+        Directory.CreateDirectory(AppPaths.ImageCacheDir);
+        string? poster = null, backdrop = null;
+        if (!movie.UserSetPoster && posterUrl != null) poster = await TmdbClient.DownloadImageToAsync(posterUrl, CachePoster(movie));
+        if (backdropUrl != null) backdrop = await TmdbClient.DownloadImageToAsync(backdropUrl, CacheBackdrop(movie));
+        return (poster, backdrop);
+    }
+
+    int _artworkRunning;
+    /// <summary>Busca de novo as capas de todos os filmes identificados no TMDB (ao abrir o app e após limpar o cache).</summary>
+    public async Task RefreshArtworkAsync()
+    {
+        var tmdb = Tmdb;
+        if (tmdb == null || Interlocked.Exchange(ref _artworkRunning, 1) == 1) return;
+        try
+        {
+            var list = GetMovies().Where(m => m.TmdbId != null).ToList();
+            int done = 0, changed = 0;
+            using var gate = new SemaphoreSlim(4);
+            await Task.WhenAll(list.Select(async m =>
+            {
+                await gate.WaitAsync();
+                try
+                {
+                    var urls = await tmdb.ImagesAsync(m.TmdbId!.Value);
+                    if (urls == null) return;
+                    var (p, b) = await DownloadArtworkAsync(m, urls.Value.Poster, urls.Value.Backdrop);
+                    lock (Sync)
+                    {
+                        if (p != null) m.PosterPath = p;
+                        if (b != null) m.BackdropPath = b;
+                    }
+                    if (p != null || b != null) Interlocked.Increment(ref changed);
+                }
+                catch (Exception ex) { AppPaths.Log("Capas: " + ex.Message); }
+                finally
+                {
+                    gate.Release();
+                    Status?.Invoke($"Atualizando capas {Interlocked.Increment(ref done)}/{list.Count}...");
+                }
+            }));
+            if (changed > 0) { Save(); RaiseChanged(); }
+        }
+        finally { Status?.Invoke(null); Interlocked.Exchange(ref _artworkRunning, 0); }
+    }
+
+    /// <summary>Tamanho do cache de imagens baixadas, em bytes.</summary>
+    public static long ImageCacheSize()
+    {
+        try { return new DirectoryInfo(AppPaths.ImageCacheDir).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length); }
+        catch { return 0; }
+    }
+
+    /// <summary>Apaga as imagens baixadas (cache) e as capas antigas do TMDB. As capas escolhidas por você são mantidas.</summary>
+    public void ClearImageCache()
+    {
+        lock (Sync)
+        {
+            foreach (var m in Data.Movies)
+            {
+                if (!m.UserSetPoster && m.PosterPath != null && IsDownloaded(m.PosterPath)) m.PosterPath = null;
+                if (m.BackdropPath != null) m.BackdropPath = null;
+            }
+        }
+        try { if (Directory.Exists(AppPaths.ImageCacheDir)) Directory.Delete(AppPaths.ImageCacheDir, true); } catch (Exception ex) { AppPaths.Log("Limpar cache: " + ex.Message); }
+        try { foreach (var f in Directory.EnumerateFiles(AppPaths.PostersDir, "*_tmdb*")) File.Delete(f); } catch { }
+        Directory.CreateDirectory(AppPaths.ImageCacheDir);
+        Save(); RaiseChanged();
+    }
+
+    static bool IsDownloaded(string path) =>
+        path.StartsWith(AppPaths.ImageCacheDir, StringComparison.OrdinalIgnoreCase) || Path.GetFileName(path).Contains("_tmdb");
 
     /// <summary>Busca candidatos para a janela "Identificar".</summary>
     public async Task<List<TmdbClient.Candidate>> SearchTmdbAsync(string title, int? year)
@@ -357,10 +451,25 @@ public class LibraryService
     }
 
     /// <summary>Identifica (de novo) todos os filmes ainda não escolhidos manualmente.</summary>
-    public async Task EnrichAllAsync(bool onlyMissing = false)
+    public Task EnrichAllAsync(bool onlyMissing = false) =>
+        EnrichAsync(m => !onlyMissing || m.TmdbId == null);
+
+    /// <summary>Roda a identificação automática só nos filmes sem identificação ou marcados para conferir.</summary>
+    public Task EnrichUnidentifiedAsync() => EnrichAsync(m => m.Unidentified || m.NeedsReview);
+
+    bool _enriching;
+    public bool IsEnriching => _enriching;
+
+    async Task EnrichAsync(Func<Movie, bool> filter)
     {
-        if (string.IsNullOrWhiteSpace(Settings.TmdbApiKey)) return;
-        var list = GetMovies().Where(m => !m.TmdbLocked && (!onlyMissing || m.TmdbId == null)).ToList();
+        if (string.IsNullOrWhiteSpace(Settings.TmdbApiKey) || _enriching) return;
+        _enriching = true;
+        try { await EnrichListAsync(GetMovies().Where(m => !m.TmdbLocked && filter(m)).ToList()); }
+        finally { _enriching = false; RaiseChanged(); }
+    }
+
+    async Task EnrichListAsync(List<Movie> list)
+    {
         int i = 0;
         foreach (var m in list)
         {

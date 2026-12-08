@@ -21,6 +21,8 @@ public class Movie
 
     /// <summary>Capa (embutida, TMDB ou escolhida pelo usuário).</summary>
     public string? PosterPath { get; set; }
+    /// <summary>Imagem deitada (fundo do TMDB), guardada no cache de imagens.</summary>
+    public string? BackdropPath { get; set; }
     /// <summary>Miniatura gerada a partir de um quadro do vídeo.</summary>
     public string? ThumbnailPath { get; set; }
 
@@ -62,7 +64,7 @@ public class Movie
     public const int CurrentMetaVersion = 3;
 
     [JsonIgnore] public string? DisplayImage => FirstExisting(PosterPath, ThumbnailPath);
-    [JsonIgnore] public string? WideImage => FirstExisting(ThumbnailPath, PosterPath);
+    [JsonIgnore] public string? WideImage => FirstExisting(BackdropPath, ThumbnailPath, PosterPath);
     [JsonIgnore] public string FileName => Path.GetFileName(FilePath);
     [JsonIgnore] public double Progress => DurationSeconds > 0 ? Math.Clamp(PositionSeconds / DurationSeconds, 0, 1) : 0;
     [JsonIgnore] public bool CanResume => PositionSeconds > 15 && (DurationSeconds <= 0 || PositionSeconds < DurationSeconds * 0.95);
@@ -195,12 +197,15 @@ public static class AppPaths
         Directory.CreateDirectory(DataDir);
         Directory.CreateDirectory(PostersDir);
         Directory.CreateDirectory(ThumbsDir);
+        Directory.CreateDirectory(ImageCacheDir);
         return DataDir;
     }
     public static string LibraryFile => Path.Combine(DataDir, "biblioteca.json");
     public static string SettingsFile => Path.Combine(DataDir, "configuracoes.json");
     public static string PostersDir => Path.Combine(DataDir, "capas");
     public static string ThumbsDir => Path.Combine(DataDir, "miniaturas");
+    /// <summary>Capas e imagens de fundo baixadas da internet (pode ser apagado: é baixado de novo).</summary>
+    public static string ImageCacheDir => Path.Combine(DataDir, "cache", "imagens");
     public static string LogFile => Path.Combine(DataDir, "log.txt");
 
     public static void Log(string msg)

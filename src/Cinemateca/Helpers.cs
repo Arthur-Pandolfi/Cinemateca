@@ -12,6 +12,9 @@ public static class ScrollHelper
     {
         outer.PreviewMouseWheel += (_, e) =>
         {
+            // a lista de um ComboBox (e outros popups) fica fora da árvore visual da página:
+            // deixa a própria lista rolar em vez de rolar a página por trás
+            if (e.OriginalSource is not DependencyObject src || !IsVisualDescendant(src, outer)) return;
             if (Keyboard.Modifiers == ModifierKeys.Shift || IsOverHorizontalOnly(e.OriginalSource as DependencyObject, outer, out var inner) && Keyboard.Modifiers == ModifierKeys.Shift)
             {
                 if (FindInner(e.OriginalSource as DependencyObject, outer) is { } h)
@@ -24,6 +27,12 @@ public static class ScrollHelper
             outer.ScrollToVerticalOffset(outer.VerticalOffset - e.Delta * 0.8);
             e.Handled = true;
         };
+    }
+
+    static bool IsVisualDescendant(DependencyObject d, Visual ancestor)
+    {
+        while (d is not (Visual or System.Windows.Media.Media3D.Visual3D)) { d = LogicalTreeHelper.GetParent(d); if (d == null) return false; }
+        return d is Visual v ? v.IsDescendantOf(ancestor) : ((System.Windows.Media.Media3D.Visual3D)d).IsDescendantOf(ancestor);
     }
 
     static bool IsOverHorizontalOnly(DependencyObject? d, ScrollViewer outer, out ScrollViewer? inner) { inner = FindInner(d, outer); return inner != null; }

@@ -20,6 +20,7 @@ public partial class SettingsView : UserControl, IRefreshable
     {
         _loading = true;
         var s = App.Library.Settings;
+        UpdateCacheInfo();
         FolderList.ItemsSource = s.LibraryFolders.ToList();
         NoFolders.Visibility = s.LibraryFolders.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         var movies = App.Library.GetMovies();
@@ -226,4 +227,28 @@ public partial class SettingsView : UserControl, IRefreshable
     }
 
     void DataFolder_Click(object sender, RoutedEventArgs e) { try { Process.Start("explorer.exe", AppPaths.DataDir); } catch { } }
+
+    void Tab_Checked(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string name }) return;
+        foreach (var sec in new FrameworkElement?[] { SecLibrary, SecDownloads, SecTmdb, SecAi, SecGeneral })
+            if (sec != null) sec.Visibility = sec.Name == name ? Visibility.Visible : Visibility.Collapsed;
+        Scroller?.ScrollToTop();
+    }
+
+    void UpdateCacheInfo() => CacheInfo.Text = "Ocupando " + Format.Size(LibraryService.ImageCacheSize());
+
+    async void ClearCache_Click(object sender, RoutedEventArgs e)
+    {
+        if (!await Dialogs.Confirm("Apagar cache de imagens", "Apagar as capas e imagens de fundo baixadas? Elas serão baixadas de novo em seguida.", "Apagar")) return;
+        ClearCacheButton.IsEnabled = false;
+        try
+        {
+            ImageConverter.ClearCache();
+            await Task.Run(() => App.Library.ClearImageCache());
+            UpdateCacheInfo();
+            _ = Task.Run(async () => { await App.Library.RefreshArtworkAsync(); Dispatcher.Invoke(UpdateCacheInfo); });
+        }
+        finally { ClearCacheButton.IsEnabled = true; }
+    }
 }

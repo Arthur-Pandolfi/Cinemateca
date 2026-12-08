@@ -2,145 +2,199 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <UserControl.Resources>
+        <Style x:Key="SettingsTab" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#D9FFFFFF" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Margin" Value="0,0,8,8" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" CornerRadius="16" Background="#14FFFFFF" Padding="16,7">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#26FFFFFF" /></Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="White" />
+                                <Setter Property="Foreground" Value="#FF111111" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
     <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Padding="28,0,12,20">
         <StackPanel Margin="0,8,16,0" MaxWidth="900" HorizontalAlignment="Left">
             <TextBlock Text="Configurações" Style="{StaticResource PageTitle}" />
+            <WrapPanel x:Name="SectionTabs" Margin="0,8,0,4">
+                <RadioButton Style="{StaticResource SettingsTab}" GroupName="settab" Tag="SecLibrary" Content="Biblioteca" IsChecked="True" Checked="Tab_Checked" />
+                <RadioButton Style="{StaticResource SettingsTab}" GroupName="settab" Tag="SecDownloads" Content="Downloads" Checked="Tab_Checked" />
+                <RadioButton Style="{StaticResource SettingsTab}" GroupName="settab" Tag="SecTmdb" Content="Identificação" Checked="Tab_Checked" />
+                <RadioButton Style="{StaticResource SettingsTab}" GroupName="settab" Tag="SecAi" Content="IA" Checked="Tab_Checked" />
+                <RadioButton Style="{StaticResource SettingsTab}" GroupName="settab" Tag="SecGeneral" Content="Geral" Checked="Tab_Checked" />
+            </WrapPanel>
 
+            <StackPanel x:Name="SecLibrary">
             <TextBlock Text="Pastas da biblioteca" Style="{StaticResource SectionTitle}" />
-            <ui:Card Padding="18">
-                <StackPanel>
-                    <TextBlock Foreground="{StaticResource SubtleText}" TextWrapping="Wrap" Margin="0,0,0,10"
-                               Text="O app procura vídeos nestas pastas (e subpastas) e observa novos arquivos automaticamente." />
-                    <ItemsControl x:Name="FolderList">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <DockPanel Margin="0,0,0,6">
-                                    <ui:Button DockPanel.Dock="Right" Icon="{ui:SymbolIcon Delete24}" Appearance="Transparent" ToolTip="Remover pasta da biblioteca" Click="RemoveFolder_Click" />
-                                    <ui:SymbolIcon Symbol="Folder24" Margin="0,0,10,0" />
-                                    <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                </DockPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <TextBlock x:Name="NoFolders" Text="Nenhuma pasta escolhida." Foreground="{StaticResource FaintText}" />
-                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                        <ui:Button Appearance="Primary" Icon="{ui:SymbolIcon FolderAdd24}" Content="Adicionar pasta" Click="AddFolder_Click" />
-                        <ui:Button Icon="{ui:SymbolIcon ArrowClockwise24}" Content="Reescanear agora" Margin="8,0,0,0" Click="Rescan_Click" />
+                <ui:Card Padding="18">
+                    <StackPanel>
+                        <TextBlock Foreground="{StaticResource SubtleText}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                   Text="O app procura vídeos nestas pastas (e subpastas) e observa novos arquivos automaticamente." />
+                        <ItemsControl x:Name="FolderList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <ui:Button DockPanel.Dock="Right" Icon="{ui:SymbolIcon Delete24}" Appearance="Transparent" ToolTip="Remover pasta da biblioteca" Click="RemoveFolder_Click" />
+                                        <ui:SymbolIcon Symbol="Folder24" Margin="0,0,10,0" />
+                                        <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock x:Name="NoFolders" Text="Nenhuma pasta escolhida." Foreground="{StaticResource FaintText}" />
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <ui:Button Appearance="Primary" Icon="{ui:SymbolIcon FolderAdd24}" Content="Adicionar pasta" Click="AddFolder_Click" />
+                            <ui:Button Icon="{ui:SymbolIcon ArrowClockwise24}" Content="Reescanear agora" Margin="8,0,0,0" Click="Rescan_Click" />
+                        </StackPanel>
+                        <TextBlock x:Name="LibInfo" Foreground="{StaticResource FaintText}" Margin="0,10,0,0" />
                     </StackPanel>
-                    <TextBlock x:Name="LibInfo" Foreground="{StaticResource FaintText}" Margin="0,10,0,0" />
-                </StackPanel>
-            </ui:Card>
+                </ui:Card>
 
-            <TextBlock Text="Separar arquivos por coleção" Style="{StaticResource SectionTitle}" />
-            <ui:Card Padding="18">
-                <StackPanel>
-                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource FaintText}" Margin="0,0,0,10"
-                               Text="O app lê os metadados de cada MP4 (título, ano, álbum/coleção, série, número da faixa/episódio e gênero) e separa os filmes em coleções automaticamente. Se quiser, ele também move os arquivos para uma subpasta com o nome da coleção (as legendas vão junto)." />
-                    <CheckBox x:Name="OrganizeCheck" Content="Mover os arquivos para uma pasta por coleção automaticamente" Checked="Organize_Changed" Unchecked="Organize_Changed" />
-                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                        <ui:Button Icon="{ui:SymbolIcon FolderArrowRight24}" Content="Organizar pastas agora" Click="OrganizeNow_Click" />
-                        <ui:Button Icon="{ui:SymbolIcon ArrowSync24}" Content="Reler metadados de todos" Margin="8,0,0,0" Click="Reread_Click" />
+                <TextBlock Text="Separar arquivos por coleção" Style="{StaticResource SectionTitle}" />
+                <ui:Card Padding="18">
+                    <StackPanel>
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource FaintText}" Margin="0,0,0,10"
+                                   Text="O app lê os metadados de cada MP4 (título, ano, álbum/coleção, série, número da faixa/episódio e gênero) e separa os filmes em coleções automaticamente. Se quiser, ele também move os arquivos para uma subpasta com o nome da coleção (as legendas vão junto)." />
+                        <CheckBox x:Name="OrganizeCheck" Content="Mover os arquivos para uma pasta por coleção automaticamente" Checked="Organize_Changed" Unchecked="Organize_Changed" />
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <ui:Button Icon="{ui:SymbolIcon FolderArrowRight24}" Content="Organizar pastas agora" Click="OrganizeNow_Click" />
+                            <ui:Button Icon="{ui:SymbolIcon ArrowSync24}" Content="Reler metadados de todos" Margin="8,0,0,0" Click="Reread_Click" />
+                        </StackPanel>
+                        <TextBlock x:Name="OrganizeInfo" Foreground="{StaticResource FaintText}" Margin="0,10,0,0" TextWrapping="Wrap" />
                     </StackPanel>
-                    <TextBlock x:Name="OrganizeInfo" Foreground="{StaticResource FaintText}" Margin="0,10,0,0" TextWrapping="Wrap" />
-                </StackPanel>
-            </ui:Card>
+                </ui:Card>
+            </StackPanel>
 
+            <StackPanel x:Name="SecDownloads" Visibility="Collapsed">
             <TextBlock Text="Downloads" Style="{StaticResource SectionTitle}" />
-            <ui:Card Padding="18">
-                <StackPanel>
-                    <TextBlock Text="Pasta de destino" FontWeight="SemiBold" />
-                    <DockPanel Margin="0,6,0,0">
-                        <ui:Button DockPanel.Dock="Right" Content="Alterar" Click="DlFolder_Click" Margin="8,0,0,0" />
-                        <TextBlock x:Name="DlFolderText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{StaticResource SubtleText}" />
-                    </DockPanel>
-                    <TextBlock Text="Downloads ao mesmo tempo" FontWeight="SemiBold" Margin="0,16,0,6" />
-                    <ComboBox x:Name="ParallelBox" Width="200" HorizontalAlignment="Left" SelectionChanged="Parallel_Changed">
-                        <ComboBoxItem Content="1" Tag="1" />
-                        <ComboBoxItem Content="2" Tag="2" />
-                        <ComboBoxItem Content="3" Tag="3" />
-                        <ComboBoxItem Content="4" Tag="4" />
-                        <ComboBoxItem Content="5" Tag="5" />
-                        <ComboBoxItem Content="8" Tag="8" />
-                        <ComboBoxItem Content="Sem limite" Tag="0" />
-                    </ComboBox>
-                    <TextBlock Text="Novas tentativas se o download falhar" FontWeight="SemiBold" Margin="0,16,0,6" />
-                    <ComboBox x:Name="RetriesBox" Width="200" HorizontalAlignment="Left" SelectionChanged="Retries_Changed">
-                        <ComboBoxItem Content="Nenhuma" Tag="0" />
-                        <ComboBoxItem Content="1" Tag="1" />
-                        <ComboBoxItem Content="3" Tag="3" />
-                        <ComboBoxItem Content="5" Tag="5" />
-                        <ComboBoxItem Content="10" Tag="10" />
-                        <ComboBoxItem Content="20" Tag="20" />
-                        <ComboBoxItem Content="50" Tag="50" />
-                    </ComboBox>
-                </StackPanel>
-            </ui:Card>
+                <ui:Card Padding="18">
+                    <StackPanel>
+                        <TextBlock Text="Pasta de destino" FontWeight="SemiBold" />
+                        <DockPanel Margin="0,6,0,0">
+                            <ui:Button DockPanel.Dock="Right" Content="Alterar" Click="DlFolder_Click" Margin="8,0,0,0" />
+                            <TextBlock x:Name="DlFolderText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{StaticResource SubtleText}" />
+                        </DockPanel>
+                        <TextBlock Text="Downloads ao mesmo tempo" FontWeight="SemiBold" Margin="0,16,0,6" />
+                        <ComboBox x:Name="ParallelBox" Width="200" HorizontalAlignment="Left" SelectionChanged="Parallel_Changed">
+                            <ComboBoxItem Content="1" Tag="1" />
+                            <ComboBoxItem Content="2" Tag="2" />
+                            <ComboBoxItem Content="3" Tag="3" />
+                            <ComboBoxItem Content="4" Tag="4" />
+                            <ComboBoxItem Content="5" Tag="5" />
+                            <ComboBoxItem Content="8" Tag="8" />
+                            <ComboBoxItem Content="Sem limite" Tag="0" />
+                        </ComboBox>
+                        <TextBlock Text="Novas tentativas se o download falhar" FontWeight="SemiBold" Margin="0,16,0,6" />
+                        <ComboBox x:Name="RetriesBox" Width="200" HorizontalAlignment="Left" SelectionChanged="Retries_Changed">
+                            <ComboBoxItem Content="Nenhuma" Tag="0" />
+                            <ComboBoxItem Content="1" Tag="1" />
+                            <ComboBoxItem Content="3" Tag="3" />
+                            <ComboBoxItem Content="5" Tag="5" />
+                            <ComboBoxItem Content="10" Tag="10" />
+                            <ComboBoxItem Content="20" Tag="20" />
+                            <ComboBoxItem Content="50" Tag="50" />
+                        </ComboBox>
+                    </StackPanel>
+                </ui:Card>
+            </StackPanel>
 
+            <StackPanel x:Name="SecTmdb" Visibility="Collapsed">
             <TextBlock Text="Identificação automática (TMDB)" Style="{StaticResource SectionTitle}" />
-            <ui:Card Padding="18">
-                <StackPanel>
-                    <TextBlock Foreground="{StaticResource SubtleText}" TextWrapping="Wrap"
-                               Text="O app funciona sem internet, usando metadados e nomes de arquivo. Com uma chave gratuita do TMDB ele identifica cada filme sozinho e busca pôster, sinopse em português, gênero e a coleção oficial (saga). Quando não tem certeza, o filme fica marcado para você conferir com o botão &quot;Identificar&quot;." />
-                    <ui:HyperlinkButton Content="Como conseguir a chave grátis (themoviedb.org → Configurações → API)" NavigateUri="https://www.themoviedb.org/settings/api" Padding="0,4" Margin="0,6,0,0" />
-                    <DockPanel Margin="0,12,0,0">
-                        <ui:Button x:Name="TmdbSave" DockPanel.Dock="Right" Appearance="Primary" Content="Salvar e testar" Margin="8,0,0,0" Click="Tmdb_Click" />
-                        <ui:PasswordBox x:Name="TmdbBox" PlaceholderText="Chave da API (v3) ou token de leitura (v4)" />
-                    </DockPanel>
-                    <TextBlock x:Name="TmdbStatus" Margin="0,8,0,0" TextWrapping="Wrap" />
-                    <CheckBox x:Name="WriteTagsCheck" Margin="0,12,0,0" Checked="WriteTags_Changed" Unchecked="WriteTags_Changed"
-                              Content="Gravar as informações dentro do arquivo MP4 (título, ano, sinopse, capa e id do TMDB)" />
-                    <TextBlock Text="(Assim o filme continua identificado se você mover o arquivo ou levar para outro computador.)" FontSize="12" Foreground="{StaticResource FaintText}" Margin="28,0,0,0" TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                        <ui:Button x:Name="IdentifyAllButton" Icon="{ui:SymbolIcon Search24}" Content="Identificar os que faltam" Click="IdentifyMissing_Click" />
-                        <ui:Button x:Name="ReidentifyAllButton" Icon="{ui:SymbolIcon ArrowSync24}" Content="Identificar todos de novo" Margin="8,0,0,0" Click="IdentifyAll_Click" />
+                <ui:Card Padding="18">
+                    <StackPanel>
+                        <TextBlock Foreground="{StaticResource SubtleText}" TextWrapping="Wrap"
+                                   Text="O app funciona sem internet, usando metadados e nomes de arquivo. Com uma chave gratuita do TMDB ele identifica cada filme sozinho e busca pôster, sinopse em português, gênero e a coleção oficial (saga). Quando não tem certeza, o filme fica marcado para você conferir com o botão &quot;Identificar&quot;." />
+                        <ui:HyperlinkButton Content="Como conseguir a chave grátis (themoviedb.org → Configurações → API)" NavigateUri="https://www.themoviedb.org/settings/api" Padding="0,4" Margin="0,6,0,0" />
+                        <DockPanel Margin="0,12,0,0">
+                            <ui:Button x:Name="TmdbSave" DockPanel.Dock="Right" Appearance="Primary" Content="Salvar e testar" Margin="8,0,0,0" Click="Tmdb_Click" />
+                            <ui:PasswordBox x:Name="TmdbBox" PlaceholderText="Chave da API (v3) ou token de leitura (v4)" />
+                        </DockPanel>
+                        <TextBlock x:Name="TmdbStatus" Margin="0,8,0,0" TextWrapping="Wrap" />
+                        <CheckBox x:Name="WriteTagsCheck" Margin="0,12,0,0" Checked="WriteTags_Changed" Unchecked="WriteTags_Changed"
+                                  Content="Gravar as informações dentro do arquivo MP4 (título, ano, sinopse, capa e id do TMDB)" />
+                        <TextBlock Text="(Assim o filme continua identificado se você mover o arquivo ou levar para outro computador.)" FontSize="12" Foreground="{StaticResource FaintText}" Margin="28,0,0,0" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <ui:Button x:Name="IdentifyAllButton" Icon="{ui:SymbolIcon Search24}" Content="Identificar os que faltam" Click="IdentifyMissing_Click" />
+                            <ui:Button x:Name="ReidentifyAllButton" Icon="{ui:SymbolIcon ArrowSync24}" Content="Identificar todos de novo" Margin="8,0,0,0" Click="IdentifyAll_Click" />
+                        </StackPanel>
                     </StackPanel>
-                </StackPanel>
-            </ui:Card>
+                </ui:Card>
+            </StackPanel>
 
+            <StackPanel x:Name="SecAi" Visibility="Collapsed">
             <TextBlock Text="IA para identificar nomes difíceis — opcional" Style="{StaticResource SectionTitle}" />
-            <ui:Card Padding="18">
-                <StackPanel>
-                    <TextBlock Foreground="{StaticResource SubtleText}" TextWrapping="Wrap"
-                               Text="Uma IA ajuda quando o nome do arquivo está bagunçado ou há vários filmes parecidos no TMDB (ex.: &quot;O Rei Leão&quot; de 1994 ou de 2019). Ela só interpreta o nome e escolhe entre os resultados: pôster, sinopse e coleção sempre vêm do TMDB. Funciona com qualquer serviço compatível com a API da OpenAI — OpenCode Zen (modelos gratuitos), OpenRouter, Groq ou uma IA local (Ollama: http://localhost:11434/v1)." />
-                    <TextBlock Text="São enviados à IA apenas o nome do arquivo, da pasta, o título detectado e a duração." FontSize="12" Foreground="{StaticResource FaintText}" Margin="0,6,0,0" TextWrapping="Wrap" />
-                    <CheckBox x:Name="AiCheck" Content="Usar IA para ajudar na identificação" Margin="0,12,0,0" Checked="AiCheck_Changed" Unchecked="AiCheck_Changed" />
-                    <TextBlock Text="Endereço da API" FontWeight="SemiBold" Margin="0,12,0,6" />
-                    <ui:TextBox x:Name="AiUrlBox" PlaceholderText="https://opencode.ai/zen/v1" />
-                    <TextBlock Text="Chave da API" FontWeight="SemiBold" Margin="0,12,0,6" />
-                    <ui:PasswordBox x:Name="AiKeyBox" PlaceholderText="Chave do serviço (deixe vazio para IA local)" />
-                    <TextBlock Text="Modelo" FontWeight="SemiBold" Margin="0,12,0,6" />
-                    <DockPanel>
-                        <ui:Button x:Name="AiModelsButton" DockPanel.Dock="Right" Content="Carregar modelos" Margin="8,0,0,0" Click="AiModels_Click" />
-                        <ComboBox x:Name="AiModelBox" IsEditable="True" />
-                    </DockPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                        <ui:Button x:Name="AiSaveButton" Appearance="Primary" Content="Salvar e testar" Click="AiSave_Click" />
-                        <ui:HyperlinkButton Content="Pegar chave do OpenCode Zen" NavigateUri="https://opencode.ai/zen" Margin="8,0,0,0" />
+                <ui:Card Padding="18">
+                    <StackPanel>
+                        <TextBlock Foreground="{StaticResource SubtleText}" TextWrapping="Wrap"
+                                   Text="Uma IA ajuda quando o nome do arquivo está bagunçado ou há vários filmes parecidos no TMDB (ex.: &quot;O Rei Leão&quot; de 1994 ou de 2019). Ela só interpreta o nome e escolhe entre os resultados: pôster, sinopse e coleção sempre vêm do TMDB. Funciona com qualquer serviço compatível com a API da OpenAI — OpenCode Zen (modelos gratuitos), OpenRouter, Groq ou uma IA local (Ollama: http://localhost:11434/v1)." />
+                        <TextBlock Text="São enviados à IA apenas o nome do arquivo, da pasta, o título detectado e a duração." FontSize="12" Foreground="{StaticResource FaintText}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                        <CheckBox x:Name="AiCheck" Content="Usar IA para ajudar na identificação" Margin="0,12,0,0" Checked="AiCheck_Changed" Unchecked="AiCheck_Changed" />
+                        <TextBlock Text="Endereço da API" FontWeight="SemiBold" Margin="0,12,0,6" />
+                        <ui:TextBox x:Name="AiUrlBox" PlaceholderText="https://opencode.ai/zen/v1" />
+                        <TextBlock Text="Chave da API" FontWeight="SemiBold" Margin="0,12,0,6" />
+                        <ui:PasswordBox x:Name="AiKeyBox" PlaceholderText="Chave do serviço (deixe vazio para IA local)" />
+                        <TextBlock Text="Modelo" FontWeight="SemiBold" Margin="0,12,0,6" />
+                        <DockPanel>
+                            <ui:Button x:Name="AiModelsButton" DockPanel.Dock="Right" Content="Carregar modelos" Margin="8,0,0,0" Click="AiModels_Click" />
+                            <ComboBox x:Name="AiModelBox" IsEditable="True" />
+                        </DockPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <ui:Button x:Name="AiSaveButton" Appearance="Primary" Content="Salvar e testar" Click="AiSave_Click" />
+                            <ui:HyperlinkButton Content="Pegar chave do OpenCode Zen" NavigateUri="https://opencode.ai/zen" Margin="8,0,0,0" />
+                        </StackPanel>
+                        <TextBlock x:Name="AiStatus" Margin="0,8,0,0" TextWrapping="Wrap" />
                     </StackPanel>
-                    <TextBlock x:Name="AiStatus" Margin="0,8,0,0" TextWrapping="Wrap" />
-                </StackPanel>
-            </ui:Card>
+                </ui:Card>
+            </StackPanel>
 
+            <StackPanel x:Name="SecGeneral" Visibility="Collapsed">
             <TextBlock Text="Comportamento" Style="{StaticResource SectionTitle}" />
-            <ui:Card Padding="18">
-                <StackPanel>
-                    <CheckBox x:Name="TrayCheck" Content="Ao fechar a janela, continuar rodando na bandeja do sistema" Checked="Behavior_Changed" Unchecked="Behavior_Changed" />
-                    <TextBlock Text="(Com downloads em andamento o app sempre vai para a bandeja, para não interrompê-los.)" FontSize="12" Foreground="{StaticResource FaintText}" Margin="28,0,0,8" />
-                    <CheckBox x:Name="NextCheck" Content="Ao terminar um filme de uma coleção, tocar o próximo automaticamente" Checked="Behavior_Changed" Unchecked="Behavior_Changed" />
-                </StackPanel>
-            </ui:Card>
-
-            <TextBlock Text="Sobre" Style="{StaticResource SectionTitle}" />
-            <ui:Card Padding="18">
-                <StackPanel>
-                    <TextBlock Text="Cinemateca 1.0 — player e biblioteca de filmes" FontWeight="SemiBold" />
-                    <TextBlock Foreground="{StaticResource SubtleText}" TextWrapping="Wrap" Margin="0,6,0,0"
-                               Text="Reprodução via LibVLC (toca praticamente qualquer formato). Atalhos no player: Espaço (pausar), ←/→ (10 s), ↑/↓ (volume), F (tela cheia), Esc (sair da tela cheia), M (mudo), N (próximo)." />
-                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                        <ui:Button Content="Abrir pasta de dados do app" Icon="{ui:SymbolIcon FolderOpen24}" Click="DataFolder_Click" />
+                <ui:Card Padding="18">
+                    <StackPanel>
+                        <CheckBox x:Name="TrayCheck" Content="Ao fechar a janela, continuar rodando na bandeja do sistema" Checked="Behavior_Changed" Unchecked="Behavior_Changed" />
+                        <TextBlock Text="(Com downloads em andamento o app sempre vai para a bandeja, para não interrompê-los.)" FontSize="12" Foreground="{StaticResource FaintText}" Margin="28,0,0,8" />
+                        <CheckBox x:Name="NextCheck" Content="Ao terminar um filme de uma coleção, tocar o próximo automaticamente" Checked="Behavior_Changed" Unchecked="Behavior_Changed" />
                     </StackPanel>
-                </StackPanel>
-            </ui:Card>
+                </ui:Card>
+
+                <TextBlock Text="Cache de imagens" Style="{StaticResource SectionTitle}" />
+                <ui:Card Padding="18">
+                    <StackPanel>
+                        <TextBlock Foreground="{StaticResource SubtleText}" TextWrapping="Wrap"
+                                   Text="As capas (em pé) e as imagens de fundo (deitadas) dos filmes são baixadas do TMDB e guardadas no cache do app. Elas são buscadas de novo sempre que o app abre e quando entra um filme novo. Apagar o cache libera espaço; as imagens são baixadas outra vez em seguida. Capas escolhidas por você não são apagadas." />
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <ui:Button x:Name="ClearCacheButton" Icon="{ui:SymbolIcon Delete24}" Content="Apagar cache de imagens" Click="ClearCache_Click" />
+                            <TextBlock x:Name="CacheInfo" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{StaticResource FaintText}" />
+                        </StackPanel>
+                    </StackPanel>
+                </ui:Card>
+
+                <TextBlock Text="Sobre" Style="{StaticResource SectionTitle}" />
+                <ui:Card Padding="18">
+                    <StackPanel>
+                        <TextBlock Text="Cinemateca 1.0 — player e biblioteca de filmes" FontWeight="SemiBold" />
+                        <TextBlock Foreground="{StaticResource SubtleText}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="Reprodução via LibVLC (toca praticamente qualquer formato). Atalhos no player: Espaço (pausar), ←/→ (10 s), ↑/↓ (volume), F (tela cheia), Esc (sair da tela cheia), M (mudo), N (próximo)." />
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <ui:Button Content="Abrir pasta de dados do app" Icon="{ui:SymbolIcon FolderOpen24}" Click="DataFolder_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </ui:Card>
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

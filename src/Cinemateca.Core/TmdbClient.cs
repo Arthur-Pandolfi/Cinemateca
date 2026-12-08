@@ -23,7 +23,10 @@ public class TmdbClient
 
     /// <summary>Detalhes completos de um filme.</summary>
     public record Result(int Id, string Title, string? OriginalTitle, int? Year, string? Overview, string? PosterUrl,
-                         int? CollectionId, string? CollectionName, string? CollectionPosterUrl, int Runtime, List<string> Genres);
+                         int? CollectionId, string? CollectionName, string? CollectionPosterUrl, int Runtime, List<string> Genres)
+    {
+        public string? BackdropUrl { get; init; }
+    }
 
     async Task<JsonDocument?> Get(string path)
     {
@@ -88,6 +91,7 @@ public class TmdbClient
         if (det == null) return null;
         var e = det.RootElement;
         string? poster = Str(e, "poster_path");
+        string? backdrop = Str(e, "backdrop_path");
         int? cid = null; string? cname = null; string? cposter = null;
         if (e.TryGetProperty("belongs_to_collection", out var bc) && bc.ValueKind == JsonValueKind.Object)
         {
@@ -105,7 +109,33 @@ public class TmdbClient
             if (en != null) overview = Str(en.RootElement, "overview");
         }
         return new Result(id, Str(e, "title") ?? "", Str(e, "original_title"), YearOf(Str(e, "release_date")), overview,
-            poster != null ? ImageBase + "w500" + poster : null, cid, cname, cposter != null ? ImageBase + "w500" + cposter : null, runtime, genres);
+            poster != null ? ImageBase + "w500" + poster : null, cid, cname, cposter != null ? ImageBase + "w500" + cposter : null, runtime, genres)
+        { BackdropUrl = backdrop != null ? ImageBase + "w1280" + backdrop : null };
+    }
+
+    /// <summary>Só os endereços da capa (em pé) e da imagem de fundo (deitada) de um filme.</summary>
+    public async Task<(string? Poster, string? Backdrop)?> ImagesAsync(int id)
+    {
+        using var d = await Get($"/movie/{id}?language=pt-BR");
+        if (d == null) return null;
+        var p = Str(d.RootElement, "poster_path");
+        var b = Str(d.RootElement, "backdrop_path");
+        return (p != null ? ImageBase + "w500" + p : null, b != null ? ImageBase + "w1280" + b : null);
+    }
+
+    /// <summary>Baixa uma imagem para um caminho fixo, substituindo a anterior só se o download der certo.</summary>
+    public static async Task<string?> DownloadImageToAsync(string url, string file)
+    {
+        try
+        {
+            var bytes = await Http.GetByteArrayAsync(url);
+            if (bytes.Length < 100) return null;
+            var tmp = file + ".tmp";
+            await File.WriteAllBytesAsync(tmp, bytes);
+            File.Move(tmp, file, overwrite: true);
+            return file;
+        }
+        catch (Exception ex) { AppPaths.Log("Imagem: " + ex.Message); return null; }
     }
 
     /// <summary>Compatibilidade: melhor resultado direto.</summary>
