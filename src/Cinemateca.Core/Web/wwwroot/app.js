@@ -413,16 +413,17 @@
   var video = $('video'), osdTimer = null, stallTimer = null, saveTimer = null, failed = false;
 
   function enterFullscreen() {
-    var el = $('player');
+    // a página inteira em tela cheia (inclusive na TV, para sumir a barra de endereço do navegador)
+    var el = document.documentElement;
     try {
-      var fn = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
-      if (fn && !isTV) fn.call(el);
+      var fn = el.requestFullscreen || el.webkitRequestFullscreen || el.webkitRequestFullScreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+      if (fn) { var r = fn.call(el); if (r && r.catch) r.catch(function () { }); }
     } catch (e) { }
   }
   function exitFullscreen() {
     try {
       var fe = document.fullscreenElement || document.webkitFullscreenElement;
-      if (fe) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      if (fe) (document.exitFullscreen || document.webkitExitFullscreen || document.webkitCancelFullScreen).call(document);
     } catch (e) { }
   }
 
@@ -592,7 +593,14 @@
     var hidden = (' ' + $('osd').className + ' ').indexOf(' hidden ') >= 0;
     if (hidden) showOsd(); else if (e.target === $('video') || e.target === $('osd')) hideOsd();
   };
-  $('player').onmousemove = function () { if (!keyboard) showOsd(); };
+  // qualquer movimento do mouse/ponteiro do controle abre o menu (e reinicia os 5 s)
+  var lastMove = '';
+  $('player').onmousemove = function (e) {
+    var k = e.screenX + ',' + e.screenY;
+    if (k === lastMove) return; // alguns navegadores disparam mousemove sem o ponteiro ter mexido
+    lastMove = k;
+    if (playing) showOsd();
+  };
 
   route();
 })();
