@@ -13,10 +13,21 @@ public partial class DownloadsView : UserControl, IRefreshable
         public string Url { get; init; } = "";
         string _name = "";
         public string Name { get => _name; set { _name = value; PropertyChanged?.Invoke(this, new(nameof(Name))); } }
+        string _resolution = "Verificando…";
+        public string Resolution { get => _resolution; set { _resolution = value; PropertyChanged?.Invoke(this, new(nameof(Resolution))); PropertyChanged?.Invoke(this, new(nameof(ResolutionDetail))); } }
+        int _w, _h;
+        public void SetSize(int w, int h)
+        {
+            _w = w; _h = h;
+            Resolution = w > 0 && h > 0 ? Format.Resolution(w, h) : "Indisponível";
+        }
+        public string ResolutionDetail => _w > 0 ? $"{_w}×{_h}" : "Não foi possível ler a resolução deste link";
         public event PropertyChangedEventHandler? PropertyChanged;
     }
 
     readonly List<Staged> _staged = new();
+    readonly Dictionary<string, (int W, int H)?> _probes = new();   // null = ainda verificando
+    readonly SemaphoreSlim _probeGate = new(3);
     readonly DispatcherTimer _parseTimer;
 
     public DownloadsView()
@@ -61,13 +72,27 @@ public partial class DownloadsView : UserControl, IRefreshable
         foreach (var (url, title) in parsed)
         {
             if (_staged.Any(s => s.Url == url)) continue;
-            _staged.Add(new Staged { Url = url, Name = old.TryGetValue(url, out var n) && n.Length > 0 ? n : title ?? "" });
+            var st = new Staged { Url = url, Name = old.TryGetValue(url, out var n) && n.Length > 0 ? n : title ?? "" };
+            _staged.Add(st);
+            if (_probes.TryGetValue(url, out var known)) { if (known is { } k) st.SetSize(k.W, k.H); }
+            else { _probes[url] = null; _ = ProbeAsync(url); }
         }
         StagingList.ItemsSource = null;
         StagingList.ItemsSource = _staged;
         StagingPanel.Visibility = _staged.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         DownloadButton.IsEnabled = _staged.Count > 0;
         DownloadButton.Content = _staged.Count > 1 ? $"Baixar {_staged.Count} vídeos" : "Baixar";
+    }
+
+    async Task ProbeAsync(string url)
+    {
+        (int W, int H) size = (0, 0);
+        await _probeGate.WaitAsync();
+        try { size = await MetadataReader.ProbeResolutionAsync(url); }
+        catch { }
+        finally { _probeGate.Release(); }
+        _probes[url] = size;
+        foreach (var s in _staged.Where(s => s.Url == url)) s.SetSize(size.W, size.H);
     }
 
     void Download_Click(object sender, RoutedEventArgs e)

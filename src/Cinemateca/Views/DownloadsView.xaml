@@ -15,7 +15,7 @@
                                 TextChanged="Links_TextChanged" FontFamily="Consolas" FontSize="13" />
 
                     <StackPanel x:Name="StagingPanel" Visibility="Collapsed" Margin="0,14,0,0">
-                        <TextBlock Text="Nome de cada filme (opcional — usado como nome do arquivo e título)" FontWeight="SemiBold" Margin="0,0,0,8" />
+                        <TextBlock Text="Nome e resolução de cada filme (o nome é opcional — usado como nome do arquivo e título)" FontWeight="SemiBold" Margin="0,0,0,8" />
                         <ItemsControl x:Name="StagingList">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -23,9 +23,13 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="2*" />
                                             <ColumnDefinition Width="3*" />
+                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{Binding Url}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{StaticResource SubtleText}" FontFamily="Consolas" FontSize="12" Margin="0,0,10,0" ToolTip="{Binding Url}" />
                                         <ui:TextBox Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Ex.: Harry Potter e a Pedra Filosofal (2001)" />
+                                        <Border Grid.Column="2" CornerRadius="10" Padding="10,2" Margin="10,0,0,0" MinWidth="88" VerticalAlignment="Center" Background="#33FFFFFF" ToolTip="{Binding ResolutionDetail}">
+                                            <TextBlock Text="{Binding Resolution}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                        </Border>
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

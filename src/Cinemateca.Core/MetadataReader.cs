@@ -133,6 +133,24 @@ public static class MetadataReader
         return md;
     }
 
+    /// <summary>Descobre a resolução de um vídeo remoto (link direto) sem baixar o arquivo. Retorna (0,0) se não conseguir.</summary>
+    public static async Task<(int Width, int Height)> ProbeResolutionAsync(string url, int timeoutMs = 15000)
+    {
+        try
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return (0, 0);
+            var media = new Media(Vlc.Lib, uri);
+            Vlc.DisposeLater(media);
+            var st = await media.Parse(MediaParseOptions.ParseNetwork, timeoutMs);
+            if (st != MediaParsedStatus.Done) return (0, 0);
+            foreach (var t in media.Tracks)
+                if (t.TrackType == TrackType.Video && t.Data.Video.Width > 0)
+                    return ((int)t.Data.Video.Width, (int)t.Data.Video.Height);
+        }
+        catch (Exception ex) { AppPaths.Log($"Sonda de resolução falhou em {url}: {ex.Message}"); }
+        return (0, 0);
+    }
+
     static readonly System.Text.RegularExpressions.Regex TmdbRx = new(@"\btmdb(?:id)?\s*[:#=\-]?\s*(\d{1,8})\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     static readonly System.Text.RegularExpressions.Regex ImdbRx = new(@"\b(tt\d{7,8})\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     // "Harry Potter #3 - TMDB 673" ou "Star Wars (Spin-off) - TMDB 348350"
